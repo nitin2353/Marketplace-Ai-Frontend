@@ -4,7 +4,7 @@ import { io } from "socket.io-client";
 
 const SOCKET_URL =
     import.meta.env.VITE_SOCKET_URL ||
-    "http://localhost:3000";
+    "https://api.ashonex.in";
 
 export const useSocket = (token) => {
     const socketRef = useRef(null);

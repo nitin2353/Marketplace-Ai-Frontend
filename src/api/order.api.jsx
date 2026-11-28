@@ -134,6 +134,15 @@ const cancelOrder = async (orderId, cancelData) => {
     }
 };
 
+const cancelBulkOrder = async (payload) => {
+    try {
+        const response = await apiConfig.patch(`/order/bulk-cancel`, payload);
+        return response.data;
+    } catch (error) {
+        throw error.response?.data || { message: "Error cancelling order" };
+    }
+};
+
 // LEGACY FUNCTIONS (for backward compatibility)
 const getAllOrders = async () => {
     try {
@@ -169,6 +178,7 @@ export default {
     updatePaymentStatus,
     verifyOrderPayment,
     cancelOrder,
+    cancelBulkOrder,
     // Legacy functions
     getAllOrders,
     getUserOrders,

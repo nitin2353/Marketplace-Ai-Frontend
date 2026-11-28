@@ -96,52 +96,58 @@ export default function OrderDrawer({ order, onClose, onStatusUpdate, onPaymentU
                     </div>
 
                     <div className="so-drawer-body">
-                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
+
+                        <Row className="g-2 mb-3">
                             {[
                                 { label: "Placed", val: FMT_DATE(order.created_time) },
                                 { label: "Payment", val: `${payMeta.icon} ${payMeta.label}` },
                                 {
                                     label: "Items",
-                                    val: `${order.total_items || items.length} item${(order.total_items || items.length) !== 1 ? "s" : ""
-                                        }`,
+                                    val: `${order.total_items || items.length} item${(order.total_items || items.length) !== 1 ? "s" : ""}`
                                 },
                                 { label: "Total", val: FMT(order.total_amount) },
                             ].map(({ label, val }) => (
-                                <div
-                                    key={label}
-                                    style={{
-                                        background: "#fafbff",
-                                        border: "1.5px solid var(--border)",
-                                        borderRadius: 10,
-                                        padding: "8px 14px",
-                                        minWidth: 100,
-                                    }}
-                                >
-                                    <p
+                                <Col xs={6} sm={6} md={3} key={label}>
+                                    <div
                                         style={{
-                                            fontSize: "0.68rem",
-                                            fontWeight: 800,
-                                            color: "#9ca3af",
-                                            textTransform: "uppercase",
-                                            letterSpacing: "0.05em",
-                                            marginBottom: 2,
+                                            background: "#fafbff",
+                                            border: "1.5px solid var(--border)",
+                                            borderRadius: 10,
+                                            padding: "10px 12px",
+                                            minWidth: 0,
+                                            height: "100%",
+                                            boxSizing: "border-box",
                                         }}
                                     >
-                                        {label}
-                                    </p>
-                                    <p
-                                        style={{
-                                            fontSize: "0.82rem",
-                                            fontWeight: 900,
-                                            color: "#1a1a2e",
-                                            marginBottom: 0,
-                                        }}
-                                    >
-                                        {val}
-                                    </p>
-                                </div>
+                                        <p
+                                            style={{
+                                                fontSize: "0.68rem",
+                                                fontWeight: 800,
+                                                color: "#9ca3af",
+                                                textTransform: "uppercase",
+                                                letterSpacing: "0.05em",
+                                                marginBottom: 4,
+                                            }}
+                                        >
+                                            {label}
+                                        </p>
+
+                                        <p
+                                            style={{
+                                                fontSize: "0.82rem",
+                                                fontWeight: 900,
+                                                color: "#1a1a2e",
+                                                marginBottom: 0,
+                                                overflowWrap: "anywhere",
+                                            }}
+                                        >
+                                            {val}
+                                        </p>
+                                    </div>
+                                </Col>
                             ))}
-                        </div>
+                        </Row>
+
                         {
                             order.order_status != "cancelled" && order.order_status != "delivered" && order.order_status != "shipped" &&
                             <Row className="mt-3 mb-3">
@@ -448,7 +454,7 @@ export default function OrderDrawer({ order, onClose, onStatusUpdate, onPaymentU
                 }}
             />
 
-      
+
 
         </>
     );

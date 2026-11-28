@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { formResetData } from "../../helper/FormDefaults";
 import Select from "react-select";
 import globalApi from "../../api/globalApi";
+import InfoTooltip from "../../components/InfoTooltip";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 const PRESET_TAGS = ["New Arrival", "Trending", "Best Seller", "Limited Edition", "Eco Friendly", "Premium", "Sale"];
@@ -413,12 +414,16 @@ export default function EditProductModal({ show, handleClose, product, setRefres
 
                         {/* ══ SECTION 3 — PRICING & INVENTORY ══ */}
                         <div className="cp-card">
-                            <SectionTitle icon="💰">Pricing & Inventory</SectionTitle>
+                            <SectionTitle icon="💰">Pricing & Inventory
+
+                            <InfoTooltip title="How to Calculate Price" message="Your payout will be calculated after deducting ₹49 fixed pickup charges and 10% marketplace commission from the selling price." className="text-dark" style={{ cursor: "help" }} />
+                            </SectionTitle>
                             {hasVariants && (
                                 <div className="cp-info mb-3">ℹ️ Since your product has variants, <b>price & stock per variant</b> will be set below. Base price is the display price only.</div>
                             )}
                             <Row className="g-3">
                                 <Col sm={6} md={4}>
+                                
                                     <PriceInput label={hasVariants ? "Base / Display Price (₹) *" : "Selling Price (₹) *"}
                                         placeholder="499"
                                         error={errors.base_price?.message}

@@ -815,3 +815,36 @@
     }
 }
 
+
+.so-bulk-bar {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.so-bulk-btn {
+    white-space: nowrap;
+    font-weight: 600;
+    border-radius: 6px;
+}
+
+@media (max-width: 576px) {
+    .so-bulk-bar {
+        padding: 12px !important;
+    }
+
+    .so-bulk-bar .so-bulk-label {
+        font-size: 13px;
+    }
+
+    .so-bulk-bar .so-bulk-btn {
+        flex: 1 1 calc(50% - 8px);
+        font-size: 12px;
+        padding: 7px 8px;
+    }
+
+    .so-bulk-bar .btn-link {
+        flex: 1 1 100%;
+        text-align: center;
+        margin-left: 0 !important;
+    }
+}

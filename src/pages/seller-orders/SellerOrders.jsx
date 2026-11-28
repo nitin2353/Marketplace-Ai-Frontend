@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Row, Col, Stack } from "react-bootstrap";
+import { Row, Col, Stack, Button } from "react-bootstrap";
 import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import orderApi from "../../api/order.api";
@@ -15,6 +15,7 @@ import SellerNavbar from "../../components/SellerNavbar.jsx";
 import ScheduledPickupModal from "../../components/ScheduledPickupModal";
 import { FaInfoCircle } from "react-icons/fa";
 import globalApi from "../../api/globalApi.jsx";
+import InfoTooltip from "../../components/InfoTooltip.jsx";
 
 
 const fmt = FMT;
@@ -166,7 +167,7 @@ export default function SellerOrders() {
         }
     }, [user]);
 
-    useEffect(() => { fetchOrders(),  fetchPickupScheduledDate(); }, [fetchOrders]);
+    useEffect(() => { fetchOrders(), fetchPickupScheduledDate(); }, [fetchOrders]);
 
     // ── Open drawer ──
     const openDrawer = useCallback(
@@ -242,22 +243,32 @@ export default function SellerOrders() {
             const ids = Array.from(selected);
             try {
 
-                const pickup_payload = {
+                const payload = {
                     order_ids: ids,
                     status: newStatus
                 };
 
-                const results = await orderApi.updateOrderStatus(null, null, pickup_payload)
+                if (newStatus == 'cancelled') {
+                    const results = await orderApi.cancelBulkOrder(payload)
+                    if (results.success) {
+                        toast.success(`Status Update Successfuly`);
+                    }
 
-                if (results.success) {
-                    toast.success(`Status Update Successfuly`);
+                } else {
+                    const results = await orderApi.updateOrderStatus(null, null, payload)
+
+                    if (results.success) {
+                        toast.success(`Status Update Successfuly`);
+                    }
+                    setSelected(new Set());
                 }
-                setSelected(new Set());
-            } catch(err) {
+            } catch (err) {
                 toast.error(err.message || "Bulk update failed.");
             } finally {
                 setConfirm(null);
                 setBulkWorking(false);
+                setSelected()
+                fetchOrders()
             }
         },
         [selected]
@@ -841,61 +852,87 @@ export default function SellerOrders() {
                     </div>
 
                     {/* Bulk bar */}
-                    {selected.size > 0 && (
-                        <div className="so-bulk-bar" style={{ background: "#3549ffe5" }}>
-                            <span className="so-bulk-label mt-2">
-                                {selected.size} order{selected.size > 1 ? "s" : ""} selected
-                                <span title="Order status cannot be changed after submitting a pickup request." className="mb-2 float-end d-flex" style={{ cursor: 'pointer', fontSize: '22px' }}><FaInfoCircle /></span>
-                            </span>
-                            {ORDER_STATUSES.map((status) => (
-                                status?.bulk_visible &&
-                                <button
-                                    key={status?.value}
-                                    className="so-bulk-btn"
-                                    disabled={bulkWorking}
-                                    onClick={() => {
-                                        if (status.value === "processing") {
-                                            setShowPickupModal(true);
-                                            return;
-                                        }
 
-                                        setConfirm({
-                                            message: `Mark ${selected.size} orders as ${status.value}?`,
-                                            onConfirm: () => bulkUpdateStatus(status.value),
-                                        });
-                                    }}
-                                >
-                                    {status.label + " " + status?.icon}
-                                </button>
-                            ))}
-                            <button
-                                className="so-bulk-btn"
-                                disabled={bulkWorking}
-                                onClick={() =>
-                                    setConfirm({
-                                        message: `Cancel ${selected.size} selected order${selected.size > 1 ? "s" : ""}? This cannot be undone.`,
-                                        onConfirm: () => bulkUpdateStatus("cancelled"),
-                                    })
-                                }
-                            >
-                                ❌ Cancel
-                            </button>
-                            <button
-                                onClick={() => setSelected(new Set())}
-                                style={{
-                                    background: "none",
-                                    border: "none",
-                                    color: "rgba(255,255,255,.7)",
-                                    cursor: "pointer",
-                                    fontWeight: 700,
-                                    fontSize: "0.78rem",
-                                    marginLeft: "auto",
-                                }}
-                            >
-                                Clear ✕
-                            </button>
+                    {selected.size > 0 && (
+                        <div
+                            className="so-bulk-bar"
+                            style={{
+                                background: "#3549ffe5",
+                                borderRadius: "10px",
+                                padding: "12px 15px",
+                                color: "#fff",
+                            }}
+                        >
+                            <Row className="align-items-center w-100 justify-content-center g-2 ">
+                                {/* Selected orders + information */}
+                                <Col xs={12} lg="auto">
+                                    <div className="d-flex align-items-center  float-end gap-2 flex-wrap">
+                                        <span className="so-bulk-label fw-semibold">
+                                            {selected.size} order{selected.size > 1 ? "s" : ""} selected
+                                        </span>
+                                        <InfoTooltip title="Instructions" message="Order status cannot be changed after submitting a pickup request." className="mb-0 float-end d-flex text" style={{ cursor: 'pointer', fontSize: '22px' }} />
+                                    </div>
+                                </Col>
+
+                                {/* Bulk action buttons */}
+                                <Col xs={12} lg >
+                                    <div className="d-flex flex-wrap align-items-center gap-2">
+                                        {ORDER_STATUSES.map((status) => (
+                                            status?.bulk_visible && (
+                                                <Button
+                                                    key={status?.value}
+                                                    variant="light"
+                                                    size="sm"
+                                                    className="so-bulk-btn"
+                                                    disabled={bulkWorking}
+                                                    onClick={() => {
+                                                        if (status.value === "processing") {
+                                                            setShowPickupModal(true);
+                                                            return;
+                                                        }
+
+                                                        setConfirm({
+                                                            message: `Mark ${selected.size} orders as ${status.value}?`,
+                                                            onConfirm: () => bulkUpdateStatus(status.value),
+                                                        });
+                                                    }}
+                                                >
+                                                    {status.label} {status?.icon}
+                                                </Button>
+                                            )
+                                        ))}
+
+                                        <Button
+                                            variant="danger"
+                                            size="sm"
+                                            className="so-bulk-btn"
+                                            disabled={bulkWorking}
+                                            onClick={() =>
+                                                setConfirm({
+                                                    message: `Cancel ${selected.size} selected order${selected.size > 1 ? "s" : ""}? This cannot be undone.`,
+                                                    onConfirm: () => bulkUpdateStatus("cancelled"),
+                                                })
+                                            }
+                                        >
+                                            ❌ Cancel
+                                        </Button>
+
+                                        {/* Clear selection */}
+                                        <Button
+                                            variant="link"
+                                            size="sm"
+                                            className="text-white text-decoration-none fw-bold ms-lg-auto"
+                                            disabled={bulkWorking}
+                                            onClick={() => setSelected(new Set())}
+                                        >
+                                            Clear ✕
+                                        </Button>
+                                    </div>
+                                </Col>
+                            </Row>
                         </div>
                     )}
+
 
                     {/* Table */}
                     <div className="so-table-wrap so-fu">
@@ -1083,7 +1120,7 @@ export default function SellerOrders() {
                                                             marginBottom: 0,
                                                         }}
                                                     >
-                                                        {order.order_status == 'processing' ? '📅 Pickup Scheduled' : ORDER_STATUSES.find(item => item.value === order.order_status)?.icon + " " + ORDER_STATUSES.find(item => item.value === order.order_status)?.label}
+                                                        {order.order_status == 'processing' ? '🚚 Processing' : ORDER_STATUSES.find(item => item.value === order.order_status)?.icon + " " + ORDER_STATUSES.find(item => item.value === order.order_status)?.label}
                                                     </p>
                                                 </td>
                                                 <td style={{ whiteSpace: "nowrap" }}>

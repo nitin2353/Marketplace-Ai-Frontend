@@ -13,6 +13,8 @@ import NotificationPanel from './NotificationPanel';
 import JWTService from '../config/jwt.config';
 import { MdOutlineLogin } from "react-icons/md";
 import wishlistApi from "../api/wishlist.api";
+import { FaSearchengin } from 'react-icons/fa';
+
 
 
 
@@ -361,19 +363,19 @@ const Toolbar = ({
             }
 
             {/* ── SEARCH BOX ── */}
-            <div ref={dropdownRef} style={{ position: "relative", maxWidth: 600, width: "100%" }} className='d-flex justify-content-center flex-grow-1'>
+            <div ref={dropdownRef} style={{ position: "relative", maxWidth: 600, height: "40px", width: "100%" }} className='d-flex justify-content-center flex-grow-1'>
                 {isSearch &&
-                    <InputGroup style={{ boxShadow: "var(--shadow-sm)", borderRadius: "var(--radius-md)", overflow: "hidden" }}>
+                    <InputGroup style={{ boxShadow: "var(--shadow-sm)", overflow: "hidden" }}>
                         <InputGroup.Text style={{
                             background: "var(--bg-hover)",
                             border: "1px solid var(--border-light)",
                             borderRight: "none",
                             paddingLeft: "16px",
-                            color: "var(--text-light)"
+                            color: "var(--text-light)",
                         }}>
-                            {/* {isLoading ? (
-                                <span style={{ display: "inline-block", width: 18, height: 18, border: "2px solid var(--primary)", borderTopColor: "transparent", borderRadius: "50%", animation: "spin .6s linear infinite" }} />
-                            ) : "🔍"} */}
+                            
+                            <FaSearchengin style={{margin: "2px 0px 2px -4px",fontSize: "18px", padding: '0px'}}/>
+
                         </InputGroup.Text>
 
                         <Form.Control

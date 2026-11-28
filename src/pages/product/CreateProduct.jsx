@@ -10,6 +10,7 @@ import SellerSidebar from "../../components/SellerSidebar.jsx";
 import "../../style/Dashboard.css"
 import SellerNavbar from "../../components/SellerNavbar.jsx";
 import Select from "react-select";
+import InfoTooltip from "../../components/InfoTooltip.jsx";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const PRESET_TAGS = ["New Arrival", "Trending", "Best Seller", "Limited Edition", "Eco Friendly", "Premium", "Sale"];
@@ -361,7 +362,10 @@ export default function CreateProduct() {
                                 STEP 3 — PRICING & INVENTORY
                             ══════════════════════════════════════════════════ */}
                                 <div className="cp-card">
-                                    <SectionTitle icon="💰">Step 3 — Pricing & Inventory</SectionTitle>
+                                    <SectionTitle icon="💰">Step 3 — Pricing & Inventory
+                                        <InfoTooltip title="How to Calculate Price" message="Your payout will be calculated after deducting ₹49 fixed pickup charges and 10% marketplace commission from the selling price." className="text-dark" style={{ cursor: "help" }} />
+
+                                    </SectionTitle>
 
                                     {hasVariants && (
                                         <div className="cp-info mb-3">ℹ️ Since your product has variants, <b>price & stock per variant</b> will be set in Step 4. Base price is the display price only.</div>
@@ -372,13 +376,8 @@ export default function CreateProduct() {
                                             <PriceInput
                                                 label={
                                                     <span className="d-inline-flex align-items-center gap-1">
-                                                        <span
-                                                            title="Your payout will be calculated after deducting ₹49 fixed pickup charges and 10% marketplace commission from the selling price."
-                                                            className="text-dark"
-                                                            style={{ cursor: "help" }}
-                                                        >
-                                                            <i className="fa fa-info-circle"></i>
-                                                        </span>
+
+
 
                                                         {hasVariants
                                                             ? "Base / Display Price (₹) *"
@@ -572,9 +571,9 @@ export default function CreateProduct() {
                                         <Col sm={6} md={8}>
                                             <Field label="Dimensions (L×W×H cm) *">
                                                 <Row className="g-1">
-                                                    <Col><Form.Control className="cp-input" type="number" min="0"  step="0.01" placeholder="L" {...register("length", { required: "length price required" })} /></Col>
-                                                    <Col><Form.Control className="cp-input" type="number" min="0"  step="0.01" placeholder="W" {...register("width", { required: "width price required" })} /></Col>
-                                                    <Col><Form.Control className="cp-input" type="number" min="0"  step="0.01" placeholder="H" {...register("height", { required: "height price required" })} /></Col>
+                                                    <Col><Form.Control className="cp-input" type="number" min="0" step="0.01" placeholder="L" {...register("length", { required: "length price required" })} /></Col>
+                                                    <Col><Form.Control className="cp-input" type="number" min="0" step="0.01" placeholder="W" {...register("width", { required: "width price required" })} /></Col>
+                                                    <Col><Form.Control className="cp-input" type="number" min="0" step="0.01" placeholder="H" {...register("height", { required: "height price required" })} /></Col>
                                                 </Row>
                                             </Field>
                                         </Col>

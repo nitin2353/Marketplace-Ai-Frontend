@@ -1,5 +1,5 @@
 const API_BASE_URL = `https://api.ashonex.in/api/v1`; 
-// const API_BASE_URL = `http://localhost:3000/api/v1`; 
+// const API_BASE_URL = `http://localhost:3000/api/v1`;
 const FRONTEND_BASE_URL = `ashonex.in`;
 const BUSINESS_EMAIL = 'support@ashonex.in'
 
@@ -169,16 +169,16 @@ export const timeAgo = (dateString) => {
 };
 
 const ORDER_STATUSES = [
-    { value: "placed", label: "Placed", icon: "📋", bulk_visible: false },
-    { value: "confirmed", label: "Confirmed", icon: "✅", bulk_visible: true },
-    { value: "processing", label: "Shipment Request", icon: "🚚", bulk_visible: true },
-    { value: "manifested", label: "Manifested", icon: "📄", bulk_visible: false },
-    { value: "picked_up", label: "Picked Up", icon: "📦", bulk_visible: false },
-    { value: "in_transit", label: "In Transit", icon: "🚚", bulk_visible: false },
-    { value: "at_destination_hub", label: "At Destination Hub", icon: "🏢", bulk_visible: false },
-    { value: "out_for_delivery", label: "Out For Delivery", icon: "🛵", bulk_visible: false },
-    { value: "delivered", label: "Delivered", icon: "🎉", bulk_visible: false },
-    { value: "cancelled", label: "Cancelled", icon: "❌", bulk_visible: false },
+  { value: "placed", label: "Placed", icon: "📋", bulk_visible: false },
+  { value: "confirmed", label: "Confirmed", icon: "✅", bulk_visible: true },
+  { value: "processing", label: "Processing", icon: "🚚", bulk_visible: true },
+  { value: "manifested", label: "Manifested", icon: "📄", bulk_visible: false },
+  { value: "picked_up", label: "Picked Up", icon: "📦", bulk_visible: false },
+  { value: "in_transit", label: "In Transit", icon: "🚚", bulk_visible: false },
+  { value: "at_destination_hub", label: "At Destination Hub", icon: "🏢", bulk_visible: false },
+  { value: "out_for_delivery", label: "Out For Delivery", icon: "🛵", bulk_visible: false },
+  { value: "delivered", label: "Delivered", icon: "🎉", bulk_visible: false },
+  { value: "cancelled", label: "Cancelled", icon: "❌", bulk_visible: false },
 ];
 
 

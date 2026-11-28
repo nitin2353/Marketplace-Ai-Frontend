@@ -685,11 +685,11 @@ export default function SellerProductDetail() {
                                                     <Row className="g-2">
                                                         {[
                                                             { lbl: "Weight", val: product.weight ? `${product.weight} kg` : "—" },
-                                                            { lbl: "Delivery", val: product.delivery_days ? `${product.delivery_days} days` : "—" },
+                                                            // { lbl: "Delivery", val: product.delivery_days ? `${product.delivery_days} days` : "—" },
                                                             { lbl: "Dimensions", val: (product.length && product.width && product.height) ? `${product.length}×${product.width}×${product.height} cm` : "—" },
                                                             // { lbl: "Tax", val: product.tax_percentage ? `${product.tax_percentage}%${product.tax_inclusive ? " (incl.)" : ""}` : "—" },
                                                         ].map(({ lbl, val }) => (
-                                                            <Col xs={4} key={lbl}>
+                                                            <Col xs={6} key={lbl}>
                                                                 <div className="spd-ship-chip">
                                                                     <span className="spd-ship-lbl">{lbl}</span>
                                                                     <span className="spd-ship-val" >{val}</span>

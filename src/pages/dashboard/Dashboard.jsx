@@ -251,6 +251,7 @@ function HeroBanner({ products, onCta }) {
 
 function FlashStrip({ onShop, onCopy }) {
     const [t, setT] = useState(getTimeLeft());
+    const navigate = useNavigate();
     useEffect(() => {
         const id = setInterval(() => setT(getTimeLeft()), 1000);
         return () => clearInterval(id);
@@ -268,7 +269,6 @@ function FlashStrip({ onShop, onCopy }) {
                 <button className="lp-code" onClick={onCopy} title="Copy coupon code">
                     Use code <strong>{WELCOME_COUPON}</strong>
                 </button>
-                <button className="lp-flash-btn" onClick={onShop}>Shop deals</button>
             </div>
         </div>
     );
@@ -427,9 +427,9 @@ export default function ProductDashboard() {
     const [showCompare, setShowCompare] = useState(false);
     const [addedItem, setAddedItem] = useState(null);
     const [showTop, setShowTop] = useState(false);
-    const [orderCount, setOrderCount] = useState(1);
-
-    const { isLike, setIsLike, globalCartLength } = useAuthWrapper()
+    const [orderCount, setOrderCount] = useState(0);
+    const [isTokenAvailable, setIsTokenAvailable] = useState(false)
+    const { isLike, setIsLike } = useAuthWrapper()
 
     const searchRef = useRef();
     const contentRef = useRef();
@@ -442,6 +442,7 @@ export default function ProductDashboard() {
         if (JWTService.isTokenAvailable()) {
             fetchWishlist();
             fetchOrderCount();
+            setIsTokenAvailable(true)
         }
     }, []);
 
@@ -798,8 +799,9 @@ export default function ProductDashboard() {
                     {/* Landing top: hero + flash sale */}
                     {showLanding && (
                         <>
+                        {console.log('orderCount < 1 || isTokenAvailable', orderCount,  !isTokenAvailable)}
                             <HeroBanner products={heroProducts} onCta={goSection} />
-                            {(orderCount < 1) && <FlashStrip onShop={() => goSection("sale")} onCopy={copyCoupon} />}
+                            {(orderCount < 1 || !isTokenAvailable) && <FlashStrip onShop={() => navigate("/")} onCopy={copyCoupon} />}
                         </>
                     )}
 
@@ -857,7 +859,7 @@ export default function ProductDashboard() {
                     {showFilters && (
                         <div className="pd-filter-panel fu mb-3">
                             <Row className="g-4">
-                                <Col md={4}>
+                                <Col md={6}>
                                     <label className="pd-label">Max Price: <strong style={{ color: "var(--p)" }}>{FMT(priceMax)}</strong></label>
                                     <div className="pd-range-wrap">
                                         <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>₹0</span>
@@ -869,7 +871,7 @@ export default function ProductDashboard() {
                                         <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>{FMT(dataMaxPrice)}</span>
                                     </div>
                                 </Col>
-                                <Col md={3}>
+                                <Col md={6}>
                                     <label className="pd-label">Minimum Rating</label>
                                     {[4.5, 4, 3.5, 3, 0].map(r => (
                                         <div key={r} className={`pd-rating-row ${minRating === r ? "active" : ""}`} onClick={() => { setMinRating(r); setPage(1); }}>
@@ -879,7 +881,7 @@ export default function ProductDashboard() {
                                         </div>
                                     ))}
                                 </Col>
-                                <Col md={5}>
+                                {/* <Col md={5}>
                                     <label className="pd-label">Product Tags</label>
                                     <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                                         {GlobalHelper.ALL_TAGS.map(tag => (
@@ -894,7 +896,7 @@ export default function ProductDashboard() {
                                             ✕ Clear All Filters
                                         </button>
                                     )}
-                                </Col>
+                                </Col> */}
                             </Row>
                         </div>
                     )}
@@ -1017,7 +1019,7 @@ export default function ProductDashboard() {
                 />
             )}
 
-            {showWelcome && <WelcomePopup onClose={closeWelcome} onShop={() => goSection("sale")} />}
+            {showWelcome && <WelcomePopup onClose={closeWelcome} onShop={() => navigate("/")} />}
 
             {showCompare && compareList.length > 0 && (
                 <CompareModal
