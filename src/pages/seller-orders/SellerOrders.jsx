@@ -267,7 +267,6 @@ export default function SellerOrders() {
             } finally {
                 setConfirm(null);
                 setBulkWorking(false);
-                setSelected()
                 fetchOrders()
             }
         },
