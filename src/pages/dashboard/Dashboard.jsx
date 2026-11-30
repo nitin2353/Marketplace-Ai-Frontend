@@ -1,138 +1,204 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Row, Col } from "react-bootstrap";
-import { IoLogOutOutline, IoCloseOutline } from "react-icons/io5";
+import { useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
+import {
+    IoLogOutOutline,
+    IoCloseOutline,
+    IoChevronBack,
+    IoChevronForward,
+    IoOptionsOutline,
+} from "react-icons/io5";
 import { useNavigate, useLocation } from "react-router-dom";
-import productApi from "../../api/product.api";
 import toast from "react-hot-toast";
-import '../../style/Dashboard.css'
-// import '../../style/DashboardLanding.css'   // NEW: landing-page styles (colors come from the same CSS variables)
-import GlobalHelper from "../../helper/GlobalHelper";
+
+import productApi from "../../api/product.api";
+import wishlistApi from "../../api/wishlist.api";
+import orderApi from "../../api/order.api";
+import JWTService from "../../config/jwt.config";
+import GlobalHelper, { FMT } from "../../helper/GlobalHelper";
+import { useAuthWrapper } from "../../helper/AuthWrapper";
+
 import ProductCard from "../../components/ProductCard";
 import Sidebar from "../../components/Sidebar";
 import Toolbar from "../../components/Toolbar";
-import wishlistApi from "../../api/wishlist.api";
-import { useAuthWrapper } from "../../helper/AuthWrapper";
 import SkeletonCard from "../../components/SkeletonCard";
 import AddToCartModal from "../../components/AddToCartModal";
-import { FMT } from "../../helper/GlobalHelper";
 import CategorySection from "../../components/CategorySection";
-import orderApi from "../../api/order.api";
-import JWTService from "../../config/jwt.config";
-import shiprocketApi from "../../api/shiprocket.api";
+
+import "../../style/Dashboard.css";
+import "../../style/DashboardPro.css";
+
+/* ───────────────────────── constants ───────────────────────── */
+
 const PER_PAGE = 12;
+const SEARCH_DEBOUNCE_MS = 250;
 const WELCOME_COUPON = "WELCOME10";
 const WELCOME_KEY = "pd_welcome_seen";
-const CART_ROUTE = "/cart"; // 👈 apne cart page ka route yahan set karein
-
+const RECENT_KEY = "pd_recent_searches";
+const MAX_RECENT = 6;
+const CART_ROUTE = "/cart";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HERO_SLIDES = [
-    {
-        id: 1,
-        tag: "🔥 Mega Sale",
-        cta: "Shop the sale",
-        action: "sale",
-        emoji: "🛍️",
-    },
-    {
-        id: 2,
-        tag: "✨ Just landed",
-        cta: "See what's new",
-        action: "new",
-        emoji: "🆕",
-    },
-    {
-        id: 3,
-        tag: "⭐ Customer favourites",
-        cta: "View top rated",
-        action: "toprated",
-        emoji: "🏆",
-    },
+    { id: 1, tag: "🔥 Mega Sale", cta: "Shop the sale", action: "sale", emoji: "🛍️" },
+    { id: 2, tag: "✨ Just landed", cta: "See what's new", action: "new", emoji: "🆕" },
+    { id: 3, tag: "⭐ Customer favourites", cta: "View top rated", action: "toprated", emoji: "🏆" },
 ];
 
-// Calculate the real discount from the original and current prices.
-// If the original price is unavailable, use the API discount field.
-const getDiscountPercent = (product) => {
-    if (!product) return 0;
-
-    const currentPrice = Number(product.price);
-    const originalPrice = Number(
-        product.original_price ??
-        product.originalPrice ??
-        product.mrp ??
-        product.compare_at_price
-    );
-
-    if (
-        Number.isFinite(currentPrice) &&
-        currentPrice >= 0 &&
-        Number.isFinite(originalPrice) &&
-        originalPrice > currentPrice
-    ) {
-        return Math.round(
-            ((originalPrice - currentPrice) / originalPrice) * 100
-        );
-    }
-
-    const discount = Number(product.discount);
-
-    return Number.isFinite(discount)
-        ? Math.max(0, Math.min(100, discount))
-        : 0;
-};
-
-
-const getProductDate = (product) => {
-    const date = new Date(
-        product?.created_at ?? product?.createdAt ?? ""
-    );
-
-    return Number.isNaN(date.getTime()) ? 0 : date.getTime();
-};
-
-const getProductRating = (product) => {
-    const rating = Number(product?.rating);
-    return Number.isFinite(rating) ? rating : 0;
-};
-
-const getProductTitle = (product) =>
-    product?.title || product?.name || "Featured product";
-
-
 const TRUST_ITEMS = [
-    {
-        icon: "🖊️",
-        title: "Customization Available",
-        text: "Personalize your order to suit your preferences."
-    },
-    { icon: "🚚", title: "Fast & Reliable Delivery", text: "Quick and convenient delivery right to your doorstep." },
+    { icon: "🖊️", title: "Customization available", text: "Personalize your order to suit your preferences." },
+    { icon: "🚚", title: "Fast & reliable delivery", text: "Quick and convenient delivery right to your doorstep." },
     { icon: "🔒", title: "Secure payments", text: "Shop with confidence using secure payment options." },
     { icon: "💬", title: "24/7 support", text: "We're always here to assist you whenever you need us." },
 ];
 
+const SORT_OPTIONS = [
+    { v: "relevance", l: "Relevance" },
+    { v: "popular", l: "Most popular" },
+    { v: "newest", l: "Newest first" },
+    { v: "rating", l: "Top rated" },
+    { v: "sale", l: "Biggest discount" },
+    { v: "price_low", l: "Price: low to high" },
+    { v: "price_high", l: "Price: high to low" },
+];
+
+const SECTION_TITLES = {
+    all: "All products",
+    trending: "Trending now",
+    new: "New arrivals",
+    sale: "On sale",
+    toprated: "Top rated",
+    wishlist: "My wishlist",
+};
+
+// Sort that makes sense when a section is opened
+const SECTION_SORT = { new: "newest", toprated: "rating", trending: "popular", sale: "sale" };
+
+// API section_key → nav section
+const SECTION_KEY_MAP = {
+    trending: "trending",
+    new_arrivals: "new",
+    on_sale: "sale",
+    top_rated: "toprated",
+};
+
+const RATING_OPTIONS = [4.5, 4, 3.5, 3, 0];
+
+/* ───────────────────────── pure helpers ───────────────────────── */
+
+const normalize = (value) =>
+    String(value ?? "").toLowerCase().trim().replace(/\s+/g, " ");
+
+const getProductDate = (p) => {
+    const d = new Date(p?.created_at ?? p?.createdAt ?? "");
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+};
+
+const getProductRating = (p) => {
+    const r = Number(p?.rating);
+    return Number.isFinite(r) ? r : 0;
+};
+
+const getProductTitle = (p) => p?.title || p?.name || "Featured product";
+
+const getOriginalPrice = (p) => {
+    const price = Number(p?.price);
+    const original = Number(
+        p?.original_price ?? p?.originalPrice ?? p?.mrp ?? p?.compare_at_price
+    );
+    return Number.isFinite(original) && original > price ? original : null;
+};
+
+const getDiscountPercent = (p) => {
+    if (!p) return 0;
+    const price = Number(p.price);
+    const original = getOriginalPrice(p);
+    if (original && Number.isFinite(price) && price >= 0) {
+        return Math.round(((original - price) / original) * 100);
+    }
+    const d = Number(p.discount);
+    return Number.isFinite(d) ? Math.max(0, Math.min(100, d)) : 0;
+};
+
+const hasTag = (p, name) =>
+    Array.isArray(p?.tags) && p.tags.some((t) => normalize(t) === name);
 
 const NAV_RULES = {
-    trending: (p) =>
-        Number(p.sold || 0) > 500 ||
-        (Array.isArray(p.tags) && p.tags.includes("Trending")),
-
-    new: (p) =>
-        Boolean(p.created_at || p.createdAt) ||
-        (Array.isArray(p.tags) && p.tags.includes("New Arrival")),
-
+    trending: (p) => Number(p.sold || 0) > 500 || hasTag(p, "trending"),
+    new: (p) => {
+        const created = getProductDate(p);
+        const recent = created > 0 && created <= Date.now() && Date.now() - created <= 30 * DAY_MS;
+        return recent || hasTag(p, "new arrival");
+    },
     sale: (p) => getDiscountPercent(p) > 0,
-
     toprated: (p) => getProductRating(p) >= 4.5,
 };
 
+const SORTERS = {
+    newest: (a, b) => getProductDate(b) - getProductDate(a),
+    rating: (a, b) => getProductRating(b) - getProductRating(a),
+    popular: (a, b) => Number(b.sold || 0) - Number(a.sold || 0),
+    price_low: (a, b) => Number(a.price) - Number(b.price),
+    price_high: (a, b) => Number(b.price) - Number(a.price),
+    sale: (a, b) => getDiscountPercent(b) - getDiscountPercent(a),
+};
 
-/* ───────────────────────── small helpers ───────────────────────── */
+/**
+ * Build the search index ONCE per product list (not on every keystroke):
+ * dedupes products and pre-computes lowercase text buckets by importance.
+ */
+function buildIndex(products) {
+    const seen = new Set();
+    const index = [];
+    (Array.isArray(products) ? products : []).forEach((product, i) => {
+        if (!product || typeof product !== "object") return;
+        const identity = product.id ?? product.product_id ?? product.sku ?? product.slug ?? product.url_slug;
+        const key = identity != null && String(identity).trim() !== ""
+            ? `p:${String(identity).trim().toLowerCase()}`
+            : `i:${i}`;
+        if (seen.has(key)) return;
+        seen.add(key);
 
-function useEscape(onClose) {
-    useEffect(() => {
-        const onKey = e => e.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+        index.push({
+            product,
+            order: index.length,
+            category: normalize(product.category),
+            tags: Array.isArray(product.tags) ? product.tags.map(normalize) : [],
+            title: normalize(`${product.title ?? ""} ${product.name ?? ""}`),
+            meta: normalize(`${product.category ?? ""} ${product.brand ?? ""}`),
+            rest: normalize(
+                [product.description, product.sku, product.slug, ...(Array.isArray(product.tags) ? product.tags : [])]
+                    .filter(Boolean)
+                    .join(" ")
+            ),
+        });
+    });
+    return index;
+}
+
+/** Every token must match somewhere; title hits weigh more than description hits. 0 = no match. */
+function scoreItem(item, tokens) {
+    let total = 0;
+    for (const t of tokens) {
+        let s = 0;
+        if (item.title.startsWith(t) || item.title.includes(` ${t}`)) s = 5;
+        else if (item.title.includes(t)) s = 3;
+        else if (item.meta.includes(t)) s = 2;
+        else if (item.rest.includes(t)) s = 1;
+        if (!s) return 0;
+        total += s;
+    }
+    return total;
+}
+
+function getPageRange(page, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const out = [1];
+    const start = Math.max(2, page - 1);
+    const end = Math.min(total - 1, page + 1);
+    if (start > 2) out.push("gap-l");
+    for (let i = start; i <= end; i++) out.push(i);
+    if (end < total - 1) out.push("gap-r");
+    out.push(total);
+    return out;
 }
 
 function getTimeLeft() {
@@ -142,116 +208,179 @@ function getTimeLeft() {
     return { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
 }
 
-const pad = n => String(n).padStart(2, "0");
+const pad = (n) => String(n).padStart(2, "0");
+
+const readJSON = (key, fallback) => {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch {
+        return fallback;
+    }
+};
+const writeJSON = (key, value) => {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ }
+};
+
+async function copyCoupon() {
+    try {
+        await navigator.clipboard.writeText(WELCOME_COUPON);
+        toast.success("Coupon code copied!");
+    } catch {
+        toast.error("Couldn't copy. Code: " + WELCOME_COUPON);
+    }
+}
+
+/* ───────────────────────── hooks ───────────────────────── */
+
+function useDebounced(value, delay) {
+    const [debounced, setDebounced] = useState(value);
+    useEffect(() => {
+        const id = setTimeout(() => setDebounced(value), delay);
+        return () => clearTimeout(id);
+    }, [value, delay]);
+    return debounced;
+}
+
+function useEscape(onClose) {
+    useEffect(() => {
+        const onKey = (e) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
+}
 
 /* ───────────────────────── Hero banner ───────────────────────── */
 
-
 function HeroBanner({ products, onCta }) {
+    const slides = useMemo(() => {
+        const withProducts = HERO_SLIDES
+            .map((slide, i) => ({ ...slide, product: products[i] }))
+            .filter((s) => s.product);
+        return withProducts.length ? withProducts : [{ ...HERO_SLIDES[0], product: null, tag: "🛍️ Welcome" }];
+    }, [products]);
+
     const [idx, setIdx] = useState(0);
     const [paused, setPaused] = useState(false);
 
+    const reduceMotion = useMemo(
+        () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+        []
+    );
+
+    const go = useCallback(
+        (n) => setIdx((n + slides.length) % slides.length),
+        [slides.length]
+    );
+
     useEffect(() => {
-        if (paused) return;
+        if (idx >= slides.length) setIdx(0);
+    }, [idx, slides.length]);
 
-        const timer = setInterval(() => {
-            setIdx((current) => (current + 1) % HERO_SLIDES.length);
-        }, 5000);
+    useEffect(() => {
+        if (paused || reduceMotion || slides.length < 2) return;
+        const timer = setTimeout(() => setIdx((c) => (c + 1) % slides.length), 5000);
+        return () => clearTimeout(timer);
+    }, [paused, reduceMotion, slides.length, idx]);
 
-        return () => clearInterval(timer);
-    }, [paused]);
-
-    const slide = HERO_SLIDES[idx];
-    const product = products[idx];
-
+    const slide = slides[idx] || slides[0];
+    const product = slide.product;
+    const name = getProductTitle(product);
     const discount = getDiscountPercent(product);
     const rating = getProductRating(product);
+    const original = getOriginalPrice(product);
 
-    const title = !product
-        ? "Discover products you'll love"
-        : idx === 0
-            ? `${discount}% OFF on ${getProductTitle(product).slice(0, 20) + '..'}`
-            : idx === 1
-                ? `New arrival : ${getProductTitle(product).slice(0, 20) + '..'}`
-                : `${getProductTitle(product).slice(0, 20) + '..'} — ${rating.toFixed(1)} ★`;
+    let title = "Discover products you'll love";
+    let subtitle = "Explore our latest products and offers.";
+    if (product) {
+        if (slide.action === "sale") {
+            title = discount > 0 ? `${discount}% off ${name}` : name;
+            subtitle = "Limited-time price. Grab it before the offer ends.";
+        } else if (slide.action === "new") {
+            title = name;
+            subtitle = "Just added to the store. Be among the first to try it.";
+        } else {
+            title = name;
+            subtitle = `Rated ${rating.toFixed(1)} out of 5 by our customers.`;
+        }
+    }
 
-    const subtitle = !product
-        ? "Explore our latest products and offers."
-        : idx === 0
-            ? `Special offer! Buy now for ${FMT(product.price)}.`
-            : idx === 1
-                ? `Recently. Explore our latest products.`
-                : `Customer rating: ${rating.toFixed(1)} out of 5.`;
+    const tag = slide.action === "sale" && product && discount > 0
+        ? `🔥 ${discount}% OFF`
+        : slide.action === "toprated" && product
+            ? `⭐ ${rating.toFixed(1)} rated`
+            : slide.tag;
 
     return (
         <section
             className="lp-hero"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={() => setPaused(false)}
             aria-roledescription="carousel"
+            aria-label="Featured offers"
         >
-            <div className="lp-hero-slide" key={slide.id}>
+            <div className="lp-hero-slide" key={slide.id} aria-live={paused ? "polite" : "off"}>
                 <div className="lp-hero-text">
-                    <span className="lp-hero-tag">
-                        {idx === 0 && product
-                            ? `🔥 ${discount}% OFF`
-                            : slide.tag}
-                    </span>
-
+                    <span className="lp-hero-tag">{tag}</span>
                     <h1>{title}</h1>
                     <p>{subtitle}</p>
 
-                    <div className="lp-hero-cta">
-                        <button
-                            className="lp-btn-light"
-                            onClick={() => onCta(slide.action)}
-                        >
-                            {slide.cta}
-                        </button>
+                    {product && Number.isFinite(Number(product.price)) && (
+                        <div className="lp-hero-price">
+                            <strong>{FMT(product.price)}</strong>
+                            {original && <s>{FMT(original)}</s>}
+                        </div>
+                    )}
 
-                        <button
-                            className="lp-btn-ghost"
-                            onClick={() => onCta("all")}
-                        >
-                            Browse all
-                        </button>
+                    <div className="lp-hero-cta">
+                        <button className="lp-btn-light" onClick={() => onCta(slide.action)}>{slide.cta}</button>
+                        <button className="lp-btn-ghost" onClick={() => onCta("all")}>Browse all</button>
                     </div>
                 </div>
 
                 <div className="lp-hero-visual">
                     {product?.img ? (
-                        <img
-                            src={product.img}
-                            alt={getProductTitle(product)}
-                        />
+                        <img src={product.img} alt={name} loading="eager" decoding="async" />
                     ) : (
-                        <span className="lp-hero-emoji">
-                            {slide.emoji}
-                        </span>
+                        <span className="lp-hero-emoji" aria-hidden="true">{slide.emoji}</span>
                     )}
                 </div>
             </div>
 
-            <div className="lp-hero-dots">
-                {HERO_SLIDES.map((item, index) => (
-                    <button
-                        key={item.id}
-                        className={index === idx ? "on" : ""}
-                        onClick={() => setIdx(index)}
-                        aria-label={`Slide ${index + 1}`}
-                    />
-                ))}
-            </div>
+            {slides.length > 1 && (
+                <>
+                    <button className="lp-hero-arrow prev" onClick={() => go(idx - 1)} aria-label="Previous slide"><IoChevronBack /></button>
+                    <button className="lp-hero-arrow next" onClick={() => go(idx + 1)} aria-label="Next slide"><IoChevronForward /></button>
+
+                    <div className="lp-hero-dots">
+                        {slides.map((s, i) => (
+                            <button
+                                key={s.id}
+                                className={i === idx ? "on" : ""}
+                                onClick={() => setIdx(i)}
+                                aria-label={`Go to slide ${i + 1}`}
+                                aria-current={i === idx}
+                            />
+                        ))}
+                    </div>
+
+                    {!reduceMotion && (
+                        <div className={`lp-hero-progress ${paused ? "paused" : ""}`} aria-hidden="true">
+                            <i key={`${slide.id}-${idx}`} />
+                        </div>
+                    )}
+                </>
+            )}
         </section>
     );
 }
 
+/* ───────────────────────── Flash sale strip (own timer, isolated re-renders) ───────────────────────── */
 
-/* ───────────────────────── Flash sale strip (own timer so page doesn't re-render) ───────────────────────── */
-
-function FlashStrip({ onShop, onCopy }) {
-    const [t, setT] = useState(getTimeLeft());
-    const navigate = useNavigate();
+function FlashStrip({ onCopy }) {
+    const [t, setT] = useState(getTimeLeft);
     useEffect(() => {
         const id = setInterval(() => setT(getTimeLeft()), 1000);
         return () => clearInterval(id);
@@ -261,12 +390,12 @@ function FlashStrip({ onShop, onCopy }) {
         <div className="lp-flash">
             <div className="lp-flash-left">
                 <span className="lp-flash-title">⚡ Flash sale ends today</span>
-                <div className="lp-timer" aria-label="Time left">
+                <div className="lp-timer" role="timer" aria-label="Time left in sale">
                     <span>{pad(t.h)}</span>:<span>{pad(t.m)}</span>:<span>{pad(t.s)}</span>
                 </div>
             </div>
             <div className="lp-flash-right">
-                <button className="lp-code" onClick={onCopy} title="Copy coupon code">
+                <button className="lp-code dx-btn-reset" onClick={onCopy} title="Copy coupon code">
                     Use code <strong>{WELCOME_COUPON}</strong>
                 </button>
             </div>
@@ -279,26 +408,23 @@ function FlashStrip({ onShop, onCopy }) {
 function WelcomePopup({ onClose, onShop }) {
     useEscape(onClose);
 
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(WELCOME_COUPON);
-            toast.success("Coupon code copied!");
-        } catch {
-            toast.error("Couldn't copy. Code: " + WELCOME_COUPON);
-        }
-    };
-
     return (
         <div className="lp-overlay" onClick={onClose}>
-            <div className="lp-popup lp-welcome" role="dialog" aria-modal="true" aria-label="Welcome offer" onClick={e => e.stopPropagation()}>
+            <div
+                className="lp-popup lp-welcome"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Welcome offer"
+                onClick={(e) => e.stopPropagation()}
+            >
                 <button className="lp-close" onClick={onClose} aria-label="Close"><IoCloseOutline /></button>
-                <div className="lp-welcome-art">🎁</div>
+                <div className="lp-welcome-art" aria-hidden="true">🎁</div>
                 <div className="lp-welcome-body">
                     <h2>Get 10% off your first order</h2>
                     <p>Use this coupon at checkout and save on anything in the store.</p>
                     <div className="lp-coupon">
                         <span>{WELCOME_COUPON}</span>
-                        <button onClick={copy}>Copy code</button>
+                        <button onClick={copyCoupon}>Copy code</button>
                     </div>
                     <button className="lp-btn-main" onClick={() => { onShop(); onClose(); }}>Start shopping</button>
                     <button className="lp-link" onClick={onClose}>No thanks</button>
@@ -340,18 +466,41 @@ function AddedPopup({ item, onClose, onViewCart }) {
 function CompareModal({ items, onClose, onRemove, onClear }) {
     useEscape(onClose);
 
+    // Highlight the best value in each comparable row
+    const best = useMemo(() => {
+        const pick = (fn, dir) => {
+            const vals = items.map((p) => fn(p));
+            const target = dir === "min" ? Math.min(...vals) : Math.max(...vals);
+            const allSame = vals.every((v) => v === vals[0]);
+            return allSame || !Number.isFinite(target) || target <= 0 && dir === "max"
+                ? new Set()
+                : new Set(items.filter((p) => fn(p) === target).map((p) => p.id));
+        };
+        return {
+            Price: pick((p) => Number(p.price), "min"),
+            Discount: pick((p) => getDiscountPercent(p), "max"),
+            Rating: pick((p) => getProductRating(p), "max"),
+        };
+    }, [items]);
+
     const rows = [
-        { label: "Brand", render: p => p.brand || "—" },
-        { label: "Category", render: p => p.category || "—" },
-        { label: "Price", render: p => FMT(p.price) },
-        { label: "Discount", render: p => (p.discount > 0 ? `${p.discount}% off` : "—") },
-        { label: "Rating", render: p => (p.rating ? `${p.rating} ★` : "—") },
-        { label: "Availability", render: p => (Number(p.stock) > 0 ? "In stock" : "Out of stock") },
+        { label: "Brand", render: (p) => p.brand || "—" },
+        { label: "Category", render: (p) => p.category || "—" },
+        { label: "Price", render: (p) => FMT(p.price) },
+        { label: "Discount", render: (p) => (getDiscountPercent(p) > 0 ? `${getDiscountPercent(p)}% off` : "—") },
+        { label: "Rating", render: (p) => (p.rating ? `${p.rating} ★` : "—") },
+        { label: "Availability", render: (p) => (Number(p.stock) > 0 ? "In stock" : "Out of stock") },
     ];
 
     return (
         <div className="lp-overlay" onClick={onClose}>
-            <div className="lp-popup lp-compare" role="dialog" aria-modal="true" aria-label="Compare products" onClick={e => e.stopPropagation()}>
+            <div
+                className="lp-popup lp-compare"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Compare products"
+                onClick={(e) => e.stopPropagation()}
+            >
                 <div className="lp-compare-head">
                     <h3>Compare products</h3>
                     <button className="lp-close sm" onClick={onClose} aria-label="Close"><IoCloseOutline /></button>
@@ -361,7 +510,7 @@ function CompareModal({ items, onClose, onRemove, onClear }) {
                         <thead>
                             <tr>
                                 <th />
-                                {items.map(p => (
+                                {items.map((p) => (
                                     <th key={p.id}>
                                         {p.img && <img src={p.img} alt={p.title} />}
                                         <div className="lp-compare-name">{p.title}</div>
@@ -371,10 +520,14 @@ function CompareModal({ items, onClose, onRemove, onClear }) {
                             </tr>
                         </thead>
                         <tbody>
-                            {rows.map(r => (
+                            {rows.map((r) => (
                                 <tr key={r.label}>
                                     <td className="lp-compare-label">{r.label}</td>
-                                    {items.map(p => <td key={p.id}>{r.render(p)}</td>)}
+                                    {items.map((p) => (
+                                        <td key={p.id} className={best[r.label]?.has(p.id) ? "dx-best" : ""}>
+                                            {r.render(p)}
+                                        </td>
+                                    ))}
                                 </tr>
                             ))}
                         </tbody>
@@ -391,141 +544,180 @@ function CompareModal({ items, onClose, onRemove, onClear }) {
 
 /* ───────────────────────── Main page ───────────────────────── */
 
+const Card = memo(ProductCard);
+
 export default function ProductDashboard() {
     const navigate = useNavigate();
-
     const location = useLocation();
-    const queryParams = new URLSearchParams(location.search);
-    const initialSearch = queryParams.get("search") || "";
+    const { isLike, setIsLike } = useAuthWrapper();
 
+    // data
     const [rawProducts, setRawProducts] = useState([]);
+    const [categorySections, setCategorySections] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [orderCount, setOrderCount] = useState(0);
+    const [isTokenAvailable, setIsTokenAvailable] = useState(false);
 
-    const [search, setSearch] = useState(initialSearch);
-
+    // search + filters
+    const [search, setSearch] = useState(() => new URLSearchParams(location.search).get("search") || "");
+    const [category, setCategory] = useState("");
     const [navSection, setNavSection] = useState("all");
     const [sortBy, setSortBy] = useState("relevance");
-    const [view, setView] = useState("grid");
-    const [page, setPage] = useState(1);
-    const [showFilters, setShowFilters] = useState(false);
     const [priceMax, setPriceMax] = useState(20000);
     const [minRating, setMinRating] = useState(0);
     const [activeTags, setActiveTags] = useState([]);
-    const [cartModal, setCartModal] = useState(null);
-    // UI state
-    const [wishlist, setWishlist] = useState([]);
-    const [cart, setCart] = useState([]);
-    const [compareList, setCompare] = useState([]);
-    const [selectedProduct, setSelected] = useState(null);
-    const [sidebarOpen, setSidebar] = useState(window.innerWidth >= 992);
-    const [categorySections, setCategorySections] = useState([]);
-    const [isDefaultView, setIsDefaultView] = useState(false);
+    const [inStockOnly, setInStockOnly] = useState(false);
+    const [showFilters, setShowFilters] = useState(false);
     const [showAllProducts, setShowAllProducts] = useState(false);
-    // NEW popup / landing state
+    const [page, setPage] = useState(1);
+    const [recent, setRecent] = useState(() => readJSON(RECENT_KEY, []));
+
+    // UI
+    const [wishlist, setWishlist] = useState([]);
+    const [cart] = useState([]);
+    const [compareList, setCompare] = useState([]);
+    const [sidebarOpen, setSidebar] = useState(window.innerWidth >= 992);
+    const [cartModal, setCartModal] = useState(null);
+    const [addedItem, setAddedItem] = useState(null);
     const [showWelcome, setShowWelcome] = useState(false);
     const [showCompare, setShowCompare] = useState(false);
-    const [addedItem, setAddedItem] = useState(null);
     const [showTop, setShowTop] = useState(false);
-    const [orderCount, setOrderCount] = useState(0);
-    const [isTokenAvailable, setIsTokenAvailable] = useState(false)
-    const { isLike, setIsLike } = useAuthWrapper()
 
     const searchRef = useRef();
     const contentRef = useRef();
+    const aliveRef = useRef(true);
+    const lastUrlSearch = useRef(search);
 
+    const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
 
-    // ── Fetch products from API ────────────────────────────────────────────────
+    useEffect(() => {
+        aliveRef.current = true;
+        return () => { aliveRef.current = false; };
+    }, []);
+
+    /* ── data fetching ── */
+
+    const fetchProductData = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const { data } = await productApi.getAllProducts();
+            const rows = Array.isArray(data?.data)
+                ? data.data
+                : Array.isArray(data?.data?.rows) ? data.data.rows : [];
+            if (aliveRef.current) setRawProducts(rows.map(GlobalHelper.API_FIELDS_MAP.products));
+        } catch (err) {
+            console.error("Failed to fetch products:", err);
+            if (aliveRef.current) setError("We couldn't load the products. Check your connection and try again.");
+        } finally {
+            if (aliveRef.current) setLoading(false);
+        }
+    }, []);
+
+    const fetchCategorySections = useCallback(async () => {
+        try {
+            const res = await productApi.getCategorySections();
+            if (res?.success && aliveRef.current) {
+                setCategorySections(
+                    res.data.map((section) => ({
+                        ...section,
+                        products: (Array.isArray(section.products) ? section.products : [])
+                            .map(GlobalHelper.API_FIELDS_MAP.products),
+                    }))
+                );
+            }
+        } catch (err) {
+            console.error("Failed to fetch category sections:", err);
+        }
+    }, []);
+
+    const fetchWishlist = useCallback(async () => {
+        try {
+            const { data } = await wishlistApi.getAllWishlistItems();
+            if (data?.success && aliveRef.current) setIsLike((data.data || []).map((e) => e.id));
+        } catch (err) {
+            console.error("Failed to fetch wishlist:", err);
+        }
+    }, [setIsLike]);
+
+    const fetchOrderCount = useCallback(async () => {
+        try {
+            const tokenDetail = JWTService?.decodeTokenDetails();
+            const { data } = await orderApi.getCustomerOrders(tokenDetail?.id);
+            if (aliveRef.current) setOrderCount(Array.isArray(data) ? data.length : 0);
+        } catch (err) {
+            console.error("Failed to fetch orders:", err);
+        }
+    }, []);
+
     useEffect(() => {
         fetchProductData();
         fetchCategorySections();
         if (JWTService.isTokenAvailable()) {
             fetchWishlist();
             fetchOrderCount();
-            setIsTokenAvailable(true)
+            setIsTokenAvailable(true);
         }
-    }, []);
+    }, [fetchProductData, fetchCategorySections, fetchWishlist, fetchOrderCount]);
 
-
-    const fetchOrderCount = async () => {
-        const tokenDetail = JWTService?.decodeTokenDetails();
-        try {
-            const { data } = await orderApi?.getCustomerOrders(tokenDetail?.id)
-            setOrderCount(data?.length)
-        } catch (error) {
-            console.error("Failed to fetch Order", error);
-        }
-    }
-
-
-
-    const fetchCategorySections = async () => {
-        try {
-            const res = await productApi.getCategorySections();
-            if (res.success) {
-                const mappedSections = res.data.map(section => ({
-                    ...section,
-                    products: section.products.map(GlobalHelper.API_FIELDS_MAP['products'])
-                }));
-                setCategorySections(mappedSections);
-            }
-        } catch (err) {
-            console.error("Failed to fetch category sections:", err);
-        }
-    };
-
-    const fetchProductData = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const { data } = await productApi.getAllProducts();
-
-            const rows = Array.isArray(data.data)
-                ? data.data
-                : Array.isArray(data.data?.rows)
-                    ? data.data.rows
-                    : [];
-
-            setRawProducts(rows.map(GlobalHelper?.API_FIELDS_MAP['products']));
-        } catch (err) {
-            console.error("Failed to fetch products:", err);
-            setError("Failed to load products. Please try again.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchWishlist = async () => {
-        try {
-            const { data } = await wishlistApi.getAllWishlistItems();
-
-            if (data.success) {
-                setIsLike(data.data.map(ele => ele.id) || [])
-            }
-        } catch (error) {
-            console.error(error)
-        }
-    }
+    /* ── URL <-> search sync (shareable links, header search box works from any page) ── */
 
     useEffect(() => {
-        if (selectedProduct)
-            navigate(`/product/${selectedProduct?.id}`)
-    }, [selectedProduct])
+        const q = new URLSearchParams(location.search).get("search") || "";
+        if (q === lastUrlSearch.current) return;
+        lastUrlSearch.current = q;
+        setSearch(q);
+    }, [location.search]);
+
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        const current = params.get("search") || "";
+        const next = debouncedSearch.trim();
+        if (current === next) return;
+        lastUrlSearch.current = next;
+        if (next) params.set("search", next); else params.delete("search");
+        navigate({ search: params.toString() ? `?${params}` : "" }, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch]);
+
+    // remember meaningful searches
+    useEffect(() => {
+        const q = debouncedSearch.trim();
+        if (q.length < 2) return;
+        setRecent((prev) => {
+            const next = [q, ...prev.filter((r) => normalize(r) !== normalize(q))].slice(0, MAX_RECENT);
+            writeJSON(RECENT_KEY, next);
+            return next;
+        });
+    }, [debouncedSearch]);
+
+    /* ── global listeners ── */
 
     useEffect(() => {
         const onResize = () => setSidebar(window.innerWidth >= 992);
-        window.addEventListener("resize", onResize);
-        return () => window.removeEventListener("resize", onResize);
-    }, []);
-
-    // Back-to-top visibility
-    useEffect(() => {
         const onScroll = () => setShowTop(window.scrollY > 500);
+        const onKey = (e) => {
+            // "/" focuses search, like most large stores
+            const tag = e.target?.tagName;
+            if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || e.target?.isContentEditable) return;
+            if (searchRef.current?.focus) {
+                e.preventDefault();
+                searchRef.current.focus();
+            }
+        };
+        window.addEventListener("resize", onResize);
         window.addEventListener("scroll", onScroll, { passive: true });
-        return () => window.removeEventListener("scroll", onScroll);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            window.removeEventListener("resize", onResize);
+            window.removeEventListener("scroll", onScroll);
+            window.removeEventListener("keydown", onKey);
+        };
     }, []);
 
-    // Welcome offer popup (once per browser, after a short delay)
+    // Welcome popup: once per browser, after a short delay
     useEffect(() => {
         let seen = false;
         try { seen = !!localStorage.getItem(WELCOME_KEY); } catch { /* storage blocked */ }
@@ -539,288 +731,358 @@ export default function ProductDashboard() {
         try { localStorage.setItem(WELCOME_KEY, "1"); } catch { /* ignore */ }
     }, []);
 
-    const addToast = useCallback((msg, icon = "✅") => {
-        toast.success(msg)
+    /* ── derived data ── */
+
+    const index = useMemo(() => buildIndex(rawProducts), [rawProducts]);
+
+    const dataMaxPrice = useMemo(() => {
+        const max = index.reduce((m, it) => Math.max(m, Number(it.product.price) || 0), 0);
+        return Math.max(100, Math.ceil(max / 100) * 100);
+    }, [index]);
+
+    useEffect(() => { setPriceMax(dataMaxPrice); }, [dataMaxPrice]);
+
+    const categories = useMemo(() => {
+        const counts = new Map();
+        index.forEach(({ product }) => {
+            if (!product.category) return;
+            counts.set(product.category, (counts.get(product.category) || 0) + 1);
+        });
+        return [...counts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 12)
+            .map(([name, count]) => ({ name, count }));
+    }, [index]);
+
+    const popularTags = useMemo(() => {
+        const counts = new Map();
+        index.forEach(({ product }) => {
+            (Array.isArray(product.tags) ? product.tags : []).forEach((t) => {
+                const key = normalize(t);
+                if (!key) return;
+                const prev = counts.get(key);
+                counts.set(key, { label: prev?.label || String(t), count: (prev?.count || 0) + 1 });
+            });
+        });
+        return [...counts.entries()]
+            .sort((a, b) => b[1].count - a[1].count)
+            .slice(0, 14)
+            .map(([key, v]) => ({ key, label: v.label }));
+    }, [index]);
+
+    const heroProducts = useMemo(() => {
+        const available = index.map((i) => i.product).filter((p) => Number(p.stock) > 0);
+        const top = (list, cmp) => [...list].sort(cmp)[0];
+        return [
+            top(available.filter((p) => getDiscountPercent(p) > 0), SORTERS.sale),
+            top(available.filter((p) => getProductDate(p) > 0), SORTERS.newest),
+            top(
+                available.filter((p) => getProductRating(p) > 0),
+                (a, b) => getProductRating(b) - getProductRating(a) || Number(b.sold || 0) - Number(a.sold || 0)
+            ),
+        ];
+    }, [index]);
+
+    const wishedSet = useMemo(() => new Set((isLike || []).map(String)), [isLike]);
+    const comparedSet = useMemo(() => new Set(compareList.map((p) => String(p.id))), [compareList]);
+
+    const priceActive = priceMax < dataMaxPrice;
+    const filtersCount =
+        activeTags.length + (minRating > 0 ? 1 : 0) + (priceActive ? 1 : 0) + (inStockOnly ? 1 : 0);
+    const query = debouncedSearch.trim();
+
+    const hasQuery = Boolean(
+        query || category || navSection !== "all" || filtersCount > 0 || sortBy !== "relevance"
+    );
+    const isDefaultView = !hasQuery && !showAllProducts;
+    const showSections = isDefaultView && categorySections.length > 0;
+    const showLanding = isDefaultView && !loading && !error;
+
+    /* ── filter + search + sort ── */
+
+    const filtered = useMemo(() => {
+        const tokens = normalize(query).split(" ").filter(Boolean);
+        const rule = NAV_RULES[navSection];
+        const catKey = normalize(category);
+        const tagKeys = activeTags.map(normalize);
+
+        const scored = [];
+        for (const item of index) {
+            const { product } = item;
+
+            let score = 0;
+            if (tokens.length) {
+                score = scoreItem(item, tokens);
+                if (!score) continue;
+            }
+            if (catKey && item.category !== catKey) continue;
+            if (rule && !rule(product)) continue;
+            if (navSection === "wishlist" && !wishedSet.has(String(product.id))) continue;
+
+            const price = Number(product.price);
+            if (!Number.isFinite(price) || price < 0 || price > priceMax) continue;
+            if (getProductRating(product) < minRating) continue;
+            if (inStockOnly && !(Number(product.stock) > 0)) continue;
+            if (tagKeys.length && !tagKeys.every((t) => item.tags.includes(t))) continue;
+
+            scored.push({ product, score, order: item.order });
+        }
+
+        const sorter = SORTERS[sortBy];
+        scored.sort((a, b) => {
+            if (sorter) {
+                const diff = sorter(a.product, b.product);
+                if (diff) return diff;
+            } else if (tokens.length && b.score !== a.score) {
+                return b.score - a.score; // relevance when searching
+            }
+            return a.order - b.order; // stable
+        });
+
+        return scored.map((s) => s.product);
+    }, [index, query, category, navSection, wishedSet, priceMax, minRating, inStockOnly, activeTags, sortBy]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+    const safePage = Math.min(page, totalPages);
+    const paged = useMemo(
+        () => filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE),
+        [filtered, safePage]
+    );
+
+    useEffect(() => { setPage(1); }, [query, category, navSection, priceMax, minRating, inStockOnly, activeTags, sortBy]);
+
+    /* ── actions ── */
+
+    const scrollToContent = useCallback(() => {
+        contentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, []);
 
-    const addToCart = useCallback((product) => {
-        setCartModal(product);
+    const applySection = useCallback((key, { browseAll = false } = {}) => {
+        setNavSection(key);
+        setCategory("");
+        setSearch("");
+        setPage(1);
+        setShowAllProducts(browseAll);
+        setSortBy(SECTION_SORT[key] || "relevance");
     }, []);
 
-    const createWishlist = async (product) => {
+    const goSection = useCallback((key) => {
+        applySection(key, { browseAll: key === "all" });
+        if (key === "all") scrollToContent();
+        else window.scrollTo({ top: 0, behavior: "smooth" });
+    }, [applySection, scrollToContent]);
+
+    // Sidebar calls this with the same signature as a state setter
+    const handleNavChange = useCallback((next) => {
+        const key = typeof next === "function" ? next(navSection) : next;
+        applySection(key);
+    }, [applySection, navSection]);
+
+    const pickCategory = useCallback((name) => {
+        setNavSection("all");
+        setCategory(name);
+        setSortBy("relevance");
+        setPage(1);
+        scrollToContent();
+    }, [scrollToContent]);
+
+    const handleSeeAll = useCallback((section) => {
+        if (section.category) {
+            const match = categories.find((c) => normalize(c.name) === normalize(section.category));
+            if (match) pickCategory(match.name);
+            else { applySection("all"); setSearch(section.category); }
+        } else if (SECTION_KEY_MAP[section.section_key]) {
+            applySection(SECTION_KEY_MAP[section.section_key]);
+        } else {
+            goSection("all");
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }, [categories, pickCategory, applySection, goSection]);
+
+    const clearFilters = useCallback(() => {
+        setActiveTags([]);
+        setMinRating(0);
+        setPriceMax(dataMaxPrice);
+        setInStockOnly(false);
+    }, [dataMaxPrice]);
+
+    const clearAll = useCallback(() => {
+        clearFilters();
+        setSearch("");
+        setCategory("");
+        setNavSection("all");
+        setSortBy("relevance");
+        setShowAllProducts(false);
+        setPage(1);
+    }, [clearFilters]);
+
+    const toggleTag = useCallback((key) => {
+        setActiveTags((t) => (t.includes(key) ? t.filter((x) => x !== key) : [...t, key]));
+    }, []);
+
+    const goToPage = useCallback((n) => {
+        setPage(n);
+        scrollToContent();
+    }, [scrollToContent]);
+
+    const addToast = useCallback((msg) => { toast.success(msg); }, []);
+    const addToCart = useCallback((product) => setCartModal(product), []);
+    const handleView = useCallback((product) => {
+        if (product?.id != null) navigate(`/product/${product.id}`);
+    }, [navigate]);
+
+    const createWishlist = useCallback(async (product) => {
+        if (!JWTService.isTokenAvailable()) {
+            toast.error("Please log in to save items to your wishlist.");
+            return;
+        }
+        // optimistic update, roll back if the API fails
+        const before = isLike || [];
+        const wished = before.map(String).includes(String(product.id));
+        setIsLike(wished ? before.filter((id) => String(id) !== String(product.id)) : [...before, product.id]);
         try {
             const result = await wishlistApi.toogleWishlist({ id: product.id });
-            if (result.success) {
-                toast.success(result?.data?.message || result?.message);
-                fetchWishlist();
-            }
-        } catch (error) {
-            toast.error(error.message)
+            if (!result?.success) throw new Error(result?.message || "Couldn't update wishlist");
+            toast.success(result?.data?.message || result?.message || "Wishlist updated");
+            fetchWishlist();
+        } catch (err) {
+            setIsLike(before);
+            toast.error(err?.message || "Couldn't update wishlist");
         }
-    }
+    }, [isLike, setIsLike, fetchWishlist]);
 
     const toggleCompare = useCallback((product) => {
-        setCompare(c => {
-            if (c.find(x => x.id === product.id)) return c.filter(x => x.id !== product.id);
-            if (c.length >= 3) { addToast("Max 3 products to compare", "⚠️"); return c; }
-            addToast(`${product.title.slice(0, 22)}… added to compare`, "⚖️");
+        setCompare((c) => {
+            if (c.some((x) => x.id === product.id)) return c.filter((x) => x.id !== product.id);
+            if (c.length >= 3) { toast.error("You can compare up to 3 products."); return c; }
+            addToast(`${String(product.title || "Product").slice(0, 22)} added to compare`);
             return [...c, product];
         });
     }, [addToast]);
 
-    // ── Filter + Sort ─────────────────────────────────────────────────────────
-    const filtered = useMemo(() => {
-        return rawProducts
-            .filter(p => {
-                if (navSection === "wishlist" && !wishlist.includes(p.id)) return false;
-                if (NAV_RULES[navSection] && !NAV_RULES[navSection](p)) return false;
-                if (p.price > priceMax) return false;
-                if (p.rating < minRating) return false;
-                if (activeTags.length && !activeTags.some(t => p.tags.includes(t))) return false;
-                return true;
-            })
+    /* ── active filter chips ── */
 
-            .sort((a, b) => {
-                // Sale: highest discount first.
-                if (navSection === "sale") {
-                    return (
-                        getDiscountPercent(b) - getDiscountPercent(a) ||
-                        Number(b.sold || 0) - Number(a.sold || 0)
-                    );
-                }
+    const activeChips = [];
+    if (query) activeChips.push({ key: "q", label: `“${query}”`, clear: () => setSearch("") });
+    if (category) activeChips.push({ key: "c", label: category, clear: () => setCategory("") });
+    if (navSection !== "all") activeChips.push({ key: "n", label: SECTION_TITLES[navSection], clear: () => applySection("all") });
+    if (priceActive) activeChips.push({ key: "p", label: `Under ${FMT(priceMax)}`, clear: () => setPriceMax(dataMaxPrice) });
+    if (minRating > 0) activeChips.push({ key: "r", label: `${minRating}+ stars`, clear: () => setMinRating(0) });
+    if (inStockOnly) activeChips.push({ key: "s", label: "In stock", clear: () => setInStockOnly(false) });
+    activeTags.forEach((t) => {
+        const label = popularTags.find((p) => p.key === t)?.label || t;
+        activeChips.push({ key: `t-${t}`, label, clear: () => toggleTag(t) });
+    });
 
-                // New arrivals: newest creation date first.
-                if (navSection === "new") {
-                    return getProductDate(b) - getProductDate(a);
-                }
-
-                // Top rated: highest rating first.
-                if (navSection === "toprated") {
-                    return (
-                        getProductRating(b) - getProductRating(a) ||
-                        Number(b.sold || 0) - Number(a.sold || 0)
-                    );
-                }
-
-                if (sortBy === "price_lo") return a.price - b.price;
-                if (sortBy === "price_hi") return b.price - a.price;
-                if (sortBy === "rating") {
-                    return getProductRating(b) - getProductRating(a);
-                }
-                if (sortBy === "newest") {
-                    return getProductDate(b) - getProductDate(a);
-                }
-                if (sortBy === "popular") {
-                    return Number(b.sold || 0) - Number(a.sold || 0);
-                }
-
-                return 0;
-            });
-
-    }, [rawProducts, navSection, wishlist, search, priceMax, minRating, activeTags, sortBy]);
-
-    const dataMaxPrice = useMemo(() => {
-        return (rawProducts && rawProducts.length > 0)
-            ? Math.max(...rawProducts.map(p => Number(p.price || 0)), 20000)
-            : 20000;
-    }, [rawProducts]);
-
-    // Quick category chips come from the real product data
-    const categories = useMemo(() => {
-        return [...new Set(rawProducts.map(p => p.category).filter(Boolean))].slice(0, 12);
-    }, [rawProducts]);
-
-    // Products used as visuals in the hero banner
-
-    const heroProducts = useMemo(() => {
-        const availableProducts = rawProducts.filter(
-            (product) => Number(product.stock) > 0
-        );
-
-        // Highest actual discount first.
-        const saleProduct = [...availableProducts]
-            .filter((product) => getDiscountPercent(product) > 0)
-            .sort(
-                (a, b) => getDiscountPercent(b) - getDiscountPercent(a)
-            )[0];
-
-        // Latest created product first.
-        const newestProduct = [...availableProducts]
-            .filter((product) => getProductDate(product) > 0)
-            .sort(
-                (a, b) => getProductDate(b) - getProductDate(a)
-            )[0];
-
-        // Highest rating first; break ties using sales.
-        const topRatedProduct = [...availableProducts]
-            .filter((product) => getProductRating(product) > 0)
-            .sort(
-                (a, b) =>
-                    getProductRating(b) - getProductRating(a) ||
-                    Number(b.sold || 0) - Number(a.sold || 0)
-            )[0];
-
-        return [
-            saleProduct,
-            newestProduct,
-            topRatedProduct,
-        ];
-    }, [rawProducts]);
-
-    useEffect(() => {
-        const activeFiltersCount =
-            (activeTags?.length || 0) +
-            (minRating > 0 ? 1 : 0) +
-            (priceMax < (dataMaxPrice || 20000) ? 1 : 0);
-
-        const hasActiveFilters =
-            activeFiltersCount > 0 || sortBy !== "relevance";
-
-        if (search || navSection !== "all" || hasActiveFilters) {
-            setIsDefaultView(false);
-        } else {
-            setIsDefaultView(!showAllProducts);
-        }
-    }, [
-        search,
-        navSection,
-        activeTags,
-        minRating,
-        priceMax,
-        dataMaxPrice,
-        sortBy,
-        showAllProducts
-    ]);
-
-    const scrollToContent = () => {
-        contentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-
-    // Used by hero buttons, flash strip and welcome popup
-
-    const goSection = (key) => {
-        setSearch("");
-        setNavSection(key);
-        setPage(1);
-
-        setShowAllProducts(key === "all");
-
-        if (key === "new") {
-            setSortBy("newest");
-        } else if (key === "toprated") {
-            setSortBy("rating");
-        } else if (key === "trending") {
-            setSortBy("popular");
-        } else {
-            setSortBy("relevance");
-        }
-
-        if (key === "all") {
-            setIsDefaultView(false);
-            scrollToContent();
-        } else {
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-    };
-
-    const pickCategory = (cat) => {
-        setNavSection("all");
-        setSearch(cat);
-        setPage(1);
-        scrollToContent();
-    };
-
-    const handleSeeAll = (section) => {
-        if (section.category) {
-            setNavSection("all");
-        } else if (section.section_key === "trending") {
-            setNavSection("trending");
-        } else if (section.section_key === "new_arrivals") {
-            setNavSection("new");
-        } else if (section.section_key === "on_sale") {
-            setNavSection("sale");
-        } else if (section.section_key === "top_rated") {
-            setNavSection("toprated");
-        }
-        setPage(1);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-    };
-
-    const copyCoupon = async () => {
-        try {
-            await navigator.clipboard.writeText(WELCOME_COUPON);
-            toast.success("Coupon code copied!");
-        } catch {
-            toast.error("Code: " + WELCOME_COUPON);
-        }
-    };
-    const totalPages = Math.ceil((filtered?.length || 0) / PER_PAGE);
-    const paged = (filtered || []).slice((page - 1) * PER_PAGE, page * PER_PAGE);
-
-    const toggleTag = (tag) => {
-        setActiveTags(t => t.includes(tag) ? t.filter(x => x !== tag) : [...t, tag]);
-        setPage(1);
-    };
-
-    const clearAll = () => {
-        setSearch("");
-        setActiveTags([]);
-        setMinRating(0);
-        setPriceMax(dataMaxPrice);
-        setNavSection("all");
-        setSortBy("relevance");
-        setPage(1);
-        setShowAllProducts(false);
-    };
+    /* ── render ── */
 
     const sidebarShown = sidebarOpen && window.innerWidth >= 992;
-    const showLanding = isDefaultView && !loading && !error;
+
+    const barTitle = query
+        ? `Results for “${query}”`
+        : category || (isDefaultView ? "Shop by collection" : SECTION_TITLES[navSection] || "Products");
+
+    const cardProps = (p, i) => ({
+        product: p,
+        setCartModal,
+        onAdd: addToCart,
+        onWishlist: createWishlist,
+        onCompare: toggleCompare,
+        onView: handleView,
+        isWished: wishedSet.has(String(p.id)),
+        isCompared: comparedSet.has(String(p.id)),
+        delay: Math.min(i, 11) * 0.04,
+    });
+
+    const emptyIsWishlist = navSection === "wishlist" && !query;
 
     return (
         <div className="pd-shell">
+            <Sidebar
+                cart={cart}
+                sidebarOpen={sidebarOpen}
+                navSection={navSection}
+                wishlist={wishlist}
+                IoLogOutOutline={IoLogOutOutline}
+                IoCloseOutline={IoCloseOutline}
+                fmt={FMT}
+                setSidebar={setSidebar}
+                setNavSection={handleNavChange}
+            />
 
-            <Sidebar cart={cart} sidebarOpen={sidebarOpen} navSection={navSection} wishlist={wishlist} IoLogOutOutline={IoLogOutOutline} IoCloseOutline={IoCloseOutline} fmt={FMT} setSidebar={setSidebar} setNavSection={setNavSection} />
-
-            {/* ══ MAIN ══ */}
             <div
                 className="pd-main"
                 style={{
                     marginLeft: sidebarShown ? "var(--sidebar-w)" : 0,
                     transition: "margin-left 0.3s ease",
-                    width: sidebarShown ? `calc(100vw - var(--sidebar-w))` : "100vw",
+                    width: sidebarShown ? "calc(100vw - var(--sidebar-w))" : "100vw",
                 }}
             >
-                {/* ── Topbar ── */}
-                <Toolbar searchRef={searchRef} search={search} cart={cart} wishlist={wishlist} setWishlist={setWishlist} setRawProducts={setRawProducts} setSidebar={setSidebar} addToast={addToast} setSearch={setSearch} />
+                <Toolbar
+                    searchRef={searchRef}
+                    search={search}
+                    cart={cart}
+                    wishlist={wishlist}
+                    setWishlist={setWishlist}
+                    setRawProducts={setRawProducts}
+                    setSidebar={setSidebar}
+                    addToast={addToast}
+                    setSearch={setSearch}
+                />
 
-                {/* ── Body ── */}
-                <div className="lp-body" style={{ paddingBottom: compareList.length ? 110 : 24 }}>
-
-                    {/* Landing top: hero + flash sale */}
+                <main className="lp-body" style={{ paddingBottom: compareList.length ? 110 : 24 }}>
+                    {/* Landing top */}
                     {showLanding && (
                         <>
-                        {console.log('orderCount < 1 || isTokenAvailable', orderCount,  !isTokenAvailable)}
                             <HeroBanner products={heroProducts} onCta={goSection} />
-                            {(orderCount < 1 || !isTokenAvailable) && <FlashStrip onShop={() => navigate("/")} onCopy={copyCoupon} />}
+                            {(orderCount < 1 || !isTokenAvailable) && <FlashStrip onCopy={copyCoupon} />}
                         </>
                     )}
 
                     {/* Category chips */}
                     {!loading && categories.length > 0 && (
-                        <div className="lp-cats" role="tablist" aria-label="Shop by category">
-                            <button className={`lp-cat ${!search && navSection === "all" ? "on" : ""}`} onClick={clearAll}>All</button>
-                            {categories.map(c => (
-                                <button key={c} className={`lp-cat ${search === c ? "on" : ""}`} onClick={() => pickCategory(c)}>{c}</button>
+                        <nav className="lp-cats" aria-label="Shop by category">
+                            <button
+                                className={`lp-cat ${!category && !query && navSection === "all" ? "on" : ""}`}
+                                onClick={clearAll}
+                            >
+                                All
+                            </button>
+                            {categories.map((c) => (
+                                <button
+                                    key={c.name}
+                                    className={`lp-cat ${category === c.name ? "on" : ""}`}
+                                    onClick={() => (category === c.name ? setCategory("") : pickCategory(c.name))}
+                                    aria-pressed={category === c.name}
+                                >
+                                    {c.name}<span className="dx-count">{c.count}</span>
+                                </button>
                             ))}
+                        </nav>
+                    )}
+
+                    {/* Recent searches (landing only) */}
+                    {showLanding && recent.length > 0 && (
+                        <div className="dx-recent">
+                            <span>Recent searches</span>
+                            {recent.map((r) => (
+                                <button key={r} onClick={() => { setSearch(r); scrollToContent(); }}>{r}</button>
+                            ))}
+                            <button
+                                className="dx-recent-clear"
+                                onClick={() => { setRecent([]); writeJSON(RECENT_KEY, []); }}
+                            >
+                                Clear
+                            </button>
                         </div>
                     )}
 
                     {/* Trust badges */}
                     {showLanding && (
                         <div className="lp-trust">
-                            {TRUST_ITEMS.map(t => (
+                            {TRUST_ITEMS.map((t) => (
                                 <div key={t.title} className="lp-trust-item">
-                                    <span className="lp-trust-icon">{t.icon}</span>
+                                    <span className="lp-trust-icon" aria-hidden="true">{t.icon}</span>
                                     <div>
                                         <div className="lp-trust-title">{t.title}</div>
                                         <div className="lp-trust-text">{t.text}</div>
@@ -832,174 +1094,232 @@ export default function ProductDashboard() {
 
                     <div ref={contentRef} className="lp-anchor" />
 
-                    {/* Heading + sort / filters */}
-                    <div className="lp-head fu">
-                        {/* <div>
-                            <h2 className="lp-title">
-                                {isDefaultView ? "Shop by collection" : (SECTION_TITLES[navSection] || "Products")}
-                            </h2>
-                            {!isDefaultView && !loading && (
-                                <div className="lp-count">
-                                    <strong>{filtered.length}</strong> of {rawProducts.length} products
-                                    {search && <> for <strong>"{search}"</strong></>}
-                                </div>
-                            )}
-                        </div> */}
-                        <div className="pd-toolbar">
-                            <button className={`pd-filter-btn ${showFilters ? "active" : ""}`} onClick={() => setShowFilters(f => !f)}>
-                                ⚙️ Filters {showFilters ? "▲" : "▼"}
-                            </button>
-                            {/* <select className="pd-select" value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1); }}>
-                                {GlobalHelper.SORT_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-                            </select> */}
-                        </div>
-                    </div>
+                    {/* Results bar */}
+                    {!loading && !(error && rawProducts.length === 0) && (
+                        <div className="dx-bar fu">
+                            <div className="dx-bar-title">
+                                <h2>{barTitle}</h2>
+                                {!showSections && (
+                                    <p aria-live="polite">
+                                        <strong>{filtered.length}</strong> {filtered.length === 1 ? "product" : "products"}
+                                        {filtered.length > 0 && totalPages > 1 && <> · page {safePage} of {totalPages}</>}
+                                    </p>
+                                )}
+                            </div>
 
-                    {/* Filter Panel */}
-                    {showFilters && (
-                        <div className="pd-filter-panel fu mb-3">
-                            <Row className="g-4">
-                                <Col md={6}>
-                                    <label className="pd-label">Max Price: <strong style={{ color: "var(--p)" }}>{FMT(priceMax)}</strong></label>
-                                    <div className="pd-range-wrap">
-                                        <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>₹0</span>
-                                        <input type="range" className="pd-range" min={0} max={dataMaxPrice} step={100}
-                                            value={priceMax}
-                                            style={{ "--rv": `${(priceMax / dataMaxPrice) * 100}%` }}
-                                            onChange={e => { setPriceMax(+e.target.value); setPage(1); }}
-                                        />
-                                        <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>{FMT(dataMaxPrice)}</span>
-                                    </div>
-                                </Col>
-                                <Col md={6}>
-                                    <label className="pd-label">Minimum Rating</label>
-                                    {[4.5, 4, 3.5, 3, 0].map(r => (
-                                        <div key={r} className={`pd-rating-row ${minRating === r ? "active" : ""}`} onClick={() => { setMinRating(r); setPage(1); }}>
-                                            <span className="pd-stars" style={{ fontSize: ".8rem" }}>{"★".repeat(Math.floor(r))}{r % 1 ? "+" : ""}</span>
-                                            <span style={{ fontSize: ".8rem", color: "#555", fontWeight: 700 }}>{r === 0 ? "All Ratings" : `${r}+ stars`}</span>
-                                            {minRating === r && <span style={{ marginLeft: "auto", color: "var(--p)", fontWeight: 900 }}>✓</span>}
-                                        </div>
-                                    ))}
-                                </Col>
-                                {/* <Col md={5}>
-                                    <label className="pd-label">Product Tags</label>
-                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                                        {GlobalHelper.ALL_TAGS.map(tag => (
-                                            <span key={tag} className={`pd-tag ${activeTags.includes(tag) ? "active" : ""}`} onClick={() => toggleTag(tag)}>
-                                                {tag}
-                                            </span>
-                                        ))}
-                                    </div>
-                                    {((activeTags?.length || 0) > 0 || minRating > 0 || priceMax < dataMaxPrice) && (
-                                        <button onClick={() => { setActiveTags([]); setMinRating(0); setPriceMax(dataMaxPrice); setPage(1); }}
-                                            style={{ marginTop: 10, fontSize: ".78rem", color: "var(--p)", fontWeight: 800, border: "none", background: "none", cursor: "pointer", padding: 0, fontFamily: "Nunito" }}>
-                                            ✕ Clear All Filters
-                                        </button>
-                                    )}
-                                </Col> */}
-                            </Row>
+                            <div className="dx-bar-tools">
+                                <label className="dx-switch">
+                                    <input
+                                        type="checkbox"
+                                        checked={inStockOnly}
+                                        onChange={(e) => setInStockOnly(e.target.checked)}
+                                    />
+                                    <span className="dx-switch-track" />
+                                    In stock only
+                                </label>
+
+                                <select
+                                    className="pd-select"
+                                    value={sortBy}
+                                    onChange={(e) => setSortBy(e.target.value)}
+                                    aria-label="Sort products"
+                                >
+                                    {SORT_OPTIONS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                                </select>
+
+                                <button
+                                    className={`pd-filter-btn ${showFilters ? "active" : ""}`}
+                                    onClick={() => setShowFilters((f) => !f)}
+                                    aria-expanded={showFilters}
+                                >
+                                    <IoOptionsOutline /> Filters
+                                    {filtersCount > 0 && <span className="dx-filter-count">{filtersCount}</span>}
+                                </button>
+                            </div>
                         </div>
                     )}
 
-                    {/* Active filter chips */}
-                    {/* {(search || activeTags.length > 0 || minRating > 0 || priceMax < dataMaxPrice) && (
-                        <div className="d-flex gap-2 flex-wrap mb-3 fu">
-                            {search && <span className="pd-pill on" onClick={() => setSearch("")}>🔍 "{search}" ✕</span>}
-                            {priceMax < dataMaxPrice && <span className="pd-pill on" onClick={() => setPriceMax(dataMaxPrice)}>Under {FMT(priceMax)} ✕</span>}
-                            {minRating > 0 && <span className="pd-pill on" onClick={() => setMinRating(0)}>{minRating}+ ★ ✕</span>}
-                            {activeTags.map(t => <span key={t} className="pd-pill on" onClick={() => toggleTag(t)}>{t} ✕</span>)}
-                        </div>
-                    )} */}
+                    {/* Filter panel */}
+                    {showFilters && (
+                        <div className="dx-panel">
+                            <div className="dx-panel-block">
+                                <label className="pd-label" htmlFor="dx-price">
+                                    Max price: <strong style={{ color: "var(--p)" }}>{FMT(priceMax)}</strong>
+                                </label>
+                                <div className="pd-range-wrap">
+                                    <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>₹0</span>
+                                    <input
+                                        id="dx-price"
+                                        type="range"
+                                        className="pd-range"
+                                        min={0}
+                                        max={dataMaxPrice}
+                                        step={100}
+                                        value={Math.min(priceMax, dataMaxPrice)}
+                                        style={{ "--rv": `${(Math.min(priceMax, dataMaxPrice) / dataMaxPrice) * 100}%` }}
+                                        onChange={(e) => setPriceMax(+e.target.value)}
+                                    />
+                                    <span style={{ fontSize: ".72rem", color: "#bbb", fontWeight: 700 }}>{FMT(dataMaxPrice)}</span>
+                                </div>
+                            </div>
 
-                    {/* Products */}
-                    {loading ? (
-                        <div className="pd-grid">
-                            {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
+                            <div className="dx-panel-block">
+                                <span className="pd-label">Minimum rating</span>
+                                <div className="dx-rating-opts" role="radiogroup" aria-label="Minimum rating">
+                                    {RATING_OPTIONS.map((r) => (
+                                        <button
+                                            key={r}
+                                            role="radio"
+                                            aria-checked={minRating === r}
+                                            className={`dx-opt ${minRating === r ? "on" : ""}`}
+                                            onClick={() => setMinRating(r)}
+                                        >
+                                            {r === 0 ? "Any" : <><span className="dx-star">★</span> {r}+</>}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {popularTags.length > 0 && (
+                                <div className="dx-panel-block">
+                                    <span className="pd-label">Tags</span>
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                        {popularTags.map((t) => (
+                                            <button
+                                                key={t.key}
+                                                className={`pd-tag dx-btn-reset ${activeTags.includes(t.key) ? "active" : ""}`}
+                                                aria-pressed={activeTags.includes(t.key)}
+                                                onClick={() => toggleTag(t.key)}
+                                            >
+                                                {t.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="dx-panel-foot">
+                                <span className="dx-pager-info">
+                                    {filtered.length} {filtered.length === 1 ? "product matches" : "products match"} your filters
+                                </span>
+                                <div style={{ display: "flex", gap: 10 }}>
+                                    <button className="lp-btn-sec sm" onClick={clearFilters} disabled={!filtersCount}>Reset filters</button>
+                                    <button className="lp-btn-main sm" onClick={() => setShowFilters(false)}>Show results</button>
+                                </div>
+                            </div>
                         </div>
-                    ) : (error && (!rawProducts || rawProducts.length === 0)) ? (
-                        <div className="pd-empty fu">
-                            <div style={{ fontSize: "3.5rem", marginBottom: 12 }}>⚠️</div>
-                            <div className="fw-bold" style={{ fontSize: "1.1rem", color: "#555", marginBottom: 14 }}>{error}</div>
+                    )}
+
+                    {/* Active chips */}
+                    {activeChips.length > 0 && (
+                        <div className="dx-chips" aria-label="Active filters">
+                            {activeChips.map((c) => (
+                                <button key={c.key} className="dx-chip dx-btn-reset" onClick={c.clear} aria-label={`Remove filter ${c.label}`}>
+                                    {c.label} <IoCloseOutline />
+                                </button>
+                            ))}
+                            <button className="dx-chip-clear" onClick={clearAll}>Clear all</button>
+                        </div>
+                    )}
+
+                    {/* Partial failure notice */}
+                    {error && rawProducts.length > 0 && (
+                        <div className="dx-notice" role="alert">
+                            <span>{error}</span>
+                            <button className="lp-btn-sec sm" onClick={fetchProductData}>Retry</button>
+                        </div>
+                    )}
+
+                    {/* ── PRODUCT CONTENT ── */}
+                    {loading ? (
+                        <div className="pd-grid" aria-busy="true">
+                            {Array.from({ length: 10 }).map((_, i) => <SkeletonCard key={i} />)}
+                        </div>
+                    ) : error && rawProducts.length === 0 ? (
+                        <div className="pd-empty fu" role="alert">
+                            <div style={{ fontSize: "3rem", marginBottom: 12 }}>⚠️</div>
+                            <h4>Unable to load products</h4>
+                            <p>{error}</p>
                             <button className="lp-btn-main" onClick={fetchProductData}>Try again</button>
                         </div>
-                    ) : (paged && paged.length === 0) ? (
-                        <div className="pd-empty fu">
-                            <div style={{ fontSize: "3.5rem", marginBottom: 12 }}>
-                                {navSection === "wishlist" ? "💔" : "🔍"}
-                            </div>
-                            <div className="fw-bold" style={{ fontSize: "1.1rem", color: "#555", marginBottom: 6 }}>
-                                {navSection === "wishlist" ? "Your wishlist is empty" : "No products found"}
-                            </div>
-                            <div style={{ color: "#aaa", fontSize: ".85rem", marginBottom: 16 }}>
-                                {navSection === "wishlist" ? "Browse products and add your favourites." : "Try a different search or remove some filters."}
-                            </div>
-                            <button className="lp-btn-main" onClick={clearAll}>Browse all products</button>
-                        </div>
-                    ) : (isDefaultView && categorySections && categorySections.length > 0) ? (
+                    ) : showSections ? (
                         <div className="category-sections-wrapper">
-                            {categorySections.map((section) => (
+                            {categorySections.map((section, i) => (
                                 <CategorySection
-                                    key={section.section_key}
+                                    key={section.section_key || section.id || i}
                                     title={section.title}
-                                    products={section.products}
+                                    products={section.products || []}
                                     onSeeAll={() => handleSeeAll(section)}
                                     setCartModal={setCartModal}
                                     addToCart={addToCart}
                                     createWishlist={createWishlist}
                                     toggleCompare={toggleCompare}
-                                    setSelected={setSelected}
-                                    isLike={isLike}
+                                    setSelected={handleView}
+                                    isLike={isLike || []}
                                     compareList={compareList}
+                                    showBanner={i === 0}
+                                    bannerText={`Explore our ${section.title} collection and find your favourites.`}
                                 />
                             ))}
                         </div>
-                    ) : view === "grid" && (
+                    ) : paged.length === 0 ? (
+                        <div className="pd-empty fu">
+                            <div style={{ fontSize: "3rem", marginBottom: 12 }}>{emptyIsWishlist ? "💔" : "🔍"}</div>
+                            <h4>{emptyIsWishlist ? "Your wishlist is empty" : query ? `No results for “${query}”` : "No products found"}</h4>
+                            <p>
+                                {emptyIsWishlist
+                                    ? "Tap the heart on any product to save it here."
+                                    : filtersCount > 0
+                                        ? "Try removing a filter or searching with fewer words."
+                                        : "Check the spelling or try a more general word."}
+                            </p>
+                            {!emptyIsWishlist && categories.length > 0 && (
+                                <div className="dx-empty-chips">
+                                    {categories.slice(0, 6).map((c) => (
+                                        <button key={c.name} className="dx-opt dx-btn-reset" onClick={() => { clearAll(); pickCategory(c.name); }}>
+                                            {c.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            <div className="dx-empty-actions">
+                                {filtersCount > 0 && <button className="lp-btn-sec" onClick={clearFilters}>Reset filters</button>}
+                                <button className="lp-btn-main" onClick={clearAll}>Browse all products</button>
+                            </div>
+                        </div>
+                    ) : (
                         <div className="pd-grid">
-                            {paged.map((p, i) => {
-                                if (Number(p.stock) <= 0) return null;
-                                return (
-                                    <ProductCard
-                                        key={p.id}
-                                        product={p}
-                                        setCartModal={setCartModal}
-                                        onAdd={addToCart}
-                                        onWishlist={createWishlist}
-                                        onCompare={toggleCompare}
-                                        onView={setSelected}
-                                        isWished={isLike?.includes(p.id)}
-                                        isCompared={!!compareList?.find(x => x.id === p.id)}
-                                        delay={i * 0.04}
-                                    />
-                                );
-                            })}
+                            {paged.map((p, i) => <Card key={p.id ?? `${safePage}-${i}`} {...cardProps(p, i)} />)}
                         </div>
                     )}
 
-                    {/* Pagination - only show if not in default sections view */}
-                    {!loading && !isDefaultView && totalPages > 1 && (
-                        <div className="d-flex justify-content-center align-items-center gap-2 mt-5 fu">
-                            <button className="pd-pg-btn" disabled={page === 1} onClick={() => { setPage(p => p - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>‹</button>
-                            {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                                const p = totalPages <= 7 ? i + 1
-                                    : page <= 4 ? i + 1
-                                        : page >= totalPages - 3 ? totalPages - 6 + i
-                                            : page - 3 + i;
-                                return (
-                                    <button key={p} className={`pd-pg-btn ${page === p ? "on" : ""}`} onClick={() => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                                        {p}
-                                    </button>
-                                );
-                            })}
-                            <button className="pd-pg-btn" disabled={page === totalPages} onClick={() => { setPage(p => p + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}>›</button>
-                        </div>
+                    {/* Pagination */}
+                    {!loading && !showSections && totalPages > 1 && (
+                        <nav className="dx-pager fu" aria-label="Pagination">
+                            <div className="dx-pager-row">
+                                <button className="pd-pg-btn" disabled={safePage === 1} onClick={() => goToPage(safePage - 1)} aria-label="Previous page">‹</button>
+                                {getPageRange(safePage, totalPages).map((p) =>
+                                    typeof p === "string" ? (
+                                        <span key={p} className="dx-pager-gap" aria-hidden="true">…</span>
+                                    ) : (
+                                        <button
+                                            key={p}
+                                            className={`pd-pg-btn ${safePage === p ? "on" : ""}`}
+                                            aria-current={safePage === p ? "page" : undefined}
+                                            onClick={() => goToPage(p)}
+                                        >
+                                            {p}
+                                        </button>
+                                    )
+                                )}
+                                <button className="pd-pg-btn" disabled={safePage === totalPages} onClick={() => goToPage(safePage + 1)} aria-label="Next page">›</button>
+                            </div>
+                            <span className="dx-pager-info">
+                                Showing {(safePage - 1) * PER_PAGE + 1}–{Math.min(safePage * PER_PAGE, filtered.length)} of {filtered.length}
+                            </span>
+                        </nav>
                     )}
-
-                    {/* {!loading && !isDefaultView && filtered.length > 0 && (
-                        <div className="text-center mt-2" style={{ fontSize: ".75rem", color: "#bbb", fontWeight: 700 }}>
-                            Page {page} of {totalPages} · {filtered.length} products
-                        </div>
-                    )} */}
-                </div>
+                </main>
             </div>
 
             {/* ══ POPUPS ══ */}
@@ -1019,7 +1339,7 @@ export default function ProductDashboard() {
                 />
             )}
 
-            {showWelcome && <WelcomePopup onClose={closeWelcome} onShop={() => navigate("/")} />}
+            {showWelcome && <WelcomePopup onClose={closeWelcome} onShop={() => goSection("all")} />}
 
             {showCompare && compareList.length > 0 && (
                 <CompareModal
@@ -1034,14 +1354,14 @@ export default function ProductDashboard() {
             {compareList.length > 0 && (
                 <div className="pd-compare-bar" style={{ left: sidebarShown ? "var(--sidebar-w)" : 0, transition: "left .3s ease" }}>
                     <span className="lp-compare-label">⚖️ Compare ({compareList.length}/3)</span>
-                    {compareList.map(p => (
+                    {compareList.map((p) => (
                         <div key={p.id} className="pd-compare-slot">
                             <img src={p.img} alt={p.title} />
-                            <div className="pd-compare-rm" onClick={() => toggleCompare(p)}>✕</div>
+                            <button className="pd-compare-rm dx-btn-reset" onClick={() => toggleCompare(p)} aria-label={`Remove ${p.title} from compare`}>✕</button>
                         </div>
                     ))}
                     {Array.from({ length: 3 - compareList.length }).map((_, i) => (
-                        <div key={i} className="pd-compare-slot">+</div>
+                        <div key={i} className="pd-compare-slot" aria-hidden="true">+</div>
                     ))}
                     {compareList.length >= 2 && (
                         <button className="pd-cmp-btn" onClick={() => setShowCompare(true)}>Compare now</button>
@@ -1057,7 +1377,9 @@ export default function ProductDashboard() {
                     style={{ bottom: compareList.length ? 96 : 24 }}
                     onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
                     aria-label="Back to top"
-                >↑</button>
+                >
+                    ↑
+                </button>
             )}
         </div>
     );

@@ -1,0 +1,318 @@
+/* =========================================================
+   DashboardPro.css
+   Import AFTER Dashboard.css. Adds styles for the upgraded
+   ProductDashboard. Uses ONLY your existing theme variables
+   (--p, --p2, --white, --border, --text, --muted, --bg,
+   --bg-hover, --primary-gradient, --shadow-*), so colours
+   stay identical to the current theme.
+   All new classes are prefixed "dx-" to avoid collisions.
+   ========================================================= */
+
+/* Global button rule in Dashboard.css forces nowrap + hidden overflow.
+   Our controls opt out where they need to. */
+.dx-btn-reset { overflow: visible; white-space: normal; text-overflow: clip; }
+
+/* ── Hero extras: arrows, progress bar, price ── */
+.lp-hero h1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.lp-hero-price {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: -8px 0 22px;
+    font-weight: 900;
+}
+.lp-hero-price strong { font-size: 1.6rem; letter-spacing: -.02em; }
+.lp-hero-price s { opacity: .65; font-weight: 700; font-size: 1rem; }
+
+.lp-hero-arrow {
+    position: absolute;
+    z-index: 3;
+    top: 50%;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    margin-top: -20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .45);
+    background: rgba(255, 255, 255, .14);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 1.4rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .2s, background .2s;
+}
+.lp-hero:hover .lp-hero-arrow,
+.lp-hero-arrow:focus-visible { opacity: 1; }
+.lp-hero-arrow:hover { background: rgba(255, 255, 255, .3); }
+.lp-hero-arrow.prev { left: 14px; }
+.lp-hero-arrow.next { right: 14px; }
+@media (hover: none) { .lp-hero-arrow { display: none; } }
+
+.lp-hero-progress {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, .15);
+}
+.lp-hero-progress i {
+    display: block;
+    height: 100%;
+    background: rgba(255, 255, 255, .85);
+    transform-origin: left;
+    animation: dxProgress 5s linear both;
+}
+.lp-hero-progress.paused i { animation-play-state: paused; }
+@keyframes dxProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ── Category chips with counts ── */
+.lp-cat .dx-count {
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: .7rem;
+    background: var(--bg-hover);
+    color: var(--p);
+}
+.lp-cat.on .dx-count { background: rgba(255, 255, 255, .25); color: #fff; }
+
+/* ── Recent searches ── */
+.dx-recent {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 0 18px;
+    font-size: .8rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+.dx-recent button {
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--text);
+    border-radius: 18px;
+    padding: 4px 12px;
+    font-family: 'Nunito';
+    font-weight: 700;
+    font-size: .78rem;
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+}
+.dx-recent button:hover { border-color: var(--p); color: var(--p); }
+.dx-recent .dx-recent-clear { border: none; background: none; color: var(--muted); text-decoration: underline; }
+
+/* ── Results bar ── */
+.dx-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.dx-bar-title { min-width: 0; }
+.dx-bar-title h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 900;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.dx-bar-title p { margin: 2px 0 0; font-size: .82rem; font-weight: 700; color: var(--muted); }
+.dx-bar-title p strong { color: var(--p); }
+.dx-bar-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.dx-filter-count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--p);
+    color: #fff;
+    font-size: .7rem;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ── Switch ── */
+.dx-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: .84rem;
+    color: #555;
+    user-select: none;
+    white-space: nowrap;
+}
+.dx-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.dx-switch-track {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    border-radius: 12px;
+    background: var(--border);
+    transition: background .2s;
+    flex-shrink: 0;
+}
+.dx-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+    transition: transform .2s;
+}
+.dx-switch input:checked + .dx-switch-track { background: var(--p); }
+.dx-switch input:checked + .dx-switch-track::after { transform: translateX(16px); }
+.dx-switch input:focus-visible + .dx-switch-track { outline: 3px solid var(--p); outline-offset: 2px; }
+
+/* ── Active filter chips ── */
+.dx-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+.dx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px 5px 12px;
+    border-radius: 18px;
+    border: 1px solid var(--p);
+    background: var(--bg-hover);
+    color: var(--p);
+    font-family: 'Nunito';
+    font-weight: 800;
+    font-size: .76rem;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.dx-chip:hover { background: var(--p); color: #fff; }
+.dx-chip svg { font-size: .95rem; flex-shrink: 0; }
+.dx-chip-clear {
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-family: 'Nunito';
+    font-weight: 800;
+    font-size: .78rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.dx-chip-clear:hover { color: var(--p); }
+
+/* ── Filter panel ── */
+.dx-panel {
+    background: var(--white);
+    border: 2px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    margin-bottom: 18px;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.2fr;
+    gap: 24px;
+    animation: dxReveal .22s ease both;
+}
+@keyframes dxReveal { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.dx-panel-block { min-width: 0; }
+.dx-panel-foot {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+.dx-rating-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.dx-opt {
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 2px solid var(--border);
+    background: var(--white);
+    color: #555;
+    font-family: 'Nunito';
+    font-weight: 800;
+    font-size: .78rem;
+    cursor: pointer;
+    transition: all .15s;
+}
+.dx-opt:hover { border-color: var(--p); color: var(--p); }
+.dx-opt.on { background: var(--primary-gradient); color: #fff; border-color: transparent; }
+.dx-opt .dx-star { color: #eab308; }
+.dx-opt.on .dx-star { color: #fff; }
+
+@media (max-width: 991px) { .dx-panel { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 575px) {
+    .dx-panel { grid-template-columns: 1fr; padding: 16px; gap: 18px; }
+    .dx-bar-title h2 { font-size: 1.1rem; }
+    .dx-bar-tools { width: 100%; }
+    .dx-bar-tools .pd-select { flex: 1; min-width: 0; }
+}
+
+/* ── Notice (partial error) ── */
+.dx-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-hover);
+    color: var(--text);
+    font-weight: 700;
+    font-size: .84rem;
+}
+
+/* ── Empty state extras ── */
+.dx-empty-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 4px 0 18px; max-width: 520px; }
+.dx-empty-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+/* ── Pagination ── */
+.dx-pager { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 32px; }
+.dx-pager-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.dx-pager-gap { width: 24px; text-align: center; color: var(--muted); font-weight: 800; }
+.dx-pager-info { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.pd-pg-btn.on { box-shadow: var(--shadow-sm); }
+
+/* ── Compare modal: highlight best value ── */
+.lp-compare-table td.dx-best { color: var(--p); background: var(--bg-hover); }
+.lp-compare-table td.dx-best::after { content: " ✓"; font-weight: 900; }
+
+/* ── Keyboard focus ── */
+.dx-opt:focus-visible, .dx-chip:focus-visible, .dx-chip-clear:focus-visible,
+.dx-recent button:focus-visible, .lp-hero-arrow:focus-visible,
+.pd-pg-btn:focus-visible, .pd-select:focus-visible, .pd-filter-btn:focus-visible {
+    outline: 3px solid var(--p);
+    outline-offset: 2px;
+}
+
+/* ── Mobile: flash strip code button full width ── */
+@media (max-width: 575px) { .lp-code { width: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .dx-panel, .lp-hero-progress i { animation: none; }
+    .dx-switch-track, .dx-switch-track::after { transition: none; }
+}

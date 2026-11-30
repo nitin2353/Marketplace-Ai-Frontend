@@ -1,153 +1,320 @@
-import React, { useRef } from "react";
-import { Row, Col, Button } from "react-bootstrap";
-import ProductCard from "./ProductCard";
-import { IoArrowBack, IoArrowForward } from "react-icons/io5";
 
-const CategorySection = ({ 
-    title, 
-    products, 
-    onSeeAll, 
-    setCartModal, 
-    addToCart, 
-    createWishlist, 
-    toggleCompare, 
-    setSelected, 
-    isLike, 
-    compareList 
+import React, {
+    memo,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from "react";
+
+import ProductCard from "./ProductCard";
+import {
+    IoArrowBack,
+    IoArrowForward,
+    IoSparklesOutline,
+    IoGridOutline
+} from "react-icons/io5";
+
+import "../style/category-section.css";
+
+const SCROLL_FACTOR = 0.85;
+const SCROLL_THRESHOLD = 2;
+
+const CategorySection = ({
+    title = "Featured Collection",
+    products = [],
+    onSeeAll,
+    setCartModal,
+    addToCart,
+    createWishlist,
+    toggleCompare,
+    setSelected,
+    isLike = [],
+    compareList = [],
+    showBanner = false,
+    bannerText = "Discover products selected for you",
 }) => {
     const scrollRef = useRef(null);
+    const resizeObserverRef = useRef(null);
 
-    const scroll = (direction) => {
-        if (scrollRef.current) {
-            const { scrollLeft, clientWidth } = scrollRef.current;
-            const scrollTo = direction === "left" ? scrollLeft - clientWidth * 0.8 : scrollLeft + clientWidth * 0.8;
-            scrollRef.current.scrollTo({ left: scrollTo, behavior: "smooth" });
+    const [scrollState, setScrollState] = useState({
+        canScrollLeft: false,
+        canScrollRight: false
+    });
+
+    // Safely normalize product data.
+    const validProducts = useMemo(() => {
+        if (!Array.isArray(products)) return [];
+
+        return products.filter(
+            product =>
+                product &&
+                product.id !== undefined &&
+                product.id !== null
+        );
+    }, [products]);
+
+    // Fast wishlist lookup.
+    const wishlistSet = useMemo(() => {
+        return new Set(Array.isArray(isLike) ? isLike : []);
+    }, [isLike]);
+
+    // Fast comparison lookup.
+    const compareSet = useMemo(() => {
+        return new Set(
+            Array.isArray(compareList)
+                ? compareList.map(item => item?.id)
+                : []
+        );
+    }, [compareList]);
+
+    // Check the current horizontal scroll position.
+    const updateScrollState = useCallback(() => {
+        const container = scrollRef.current;
+
+        if (!container) return;
+
+        const {
+            scrollLeft,
+            scrollWidth,
+            clientWidth
+        } = container;
+
+        const maxScroll = scrollWidth - clientWidth;
+
+        setScrollState({
+            canScrollLeft: scrollLeft > SCROLL_THRESHOLD,
+            canScrollRight:
+                maxScroll > SCROLL_THRESHOLD &&
+                scrollLeft < maxScroll - SCROLL_THRESHOLD
+        });
+    }, []);
+
+    // Scroll products smoothly.
+    const scroll = useCallback((direction) => {
+        const container = scrollRef.current;
+
+        if (!container) return;
+
+        const distance = container.clientWidth * SCROLL_FACTOR;
+
+        container.scrollBy({
+            left: direction === "left" ? -distance : distance,
+            behavior: "smooth"
+        });
+    }, []);
+
+    // Update carousel controls when content or screen size changes.
+    useEffect(() => {
+        const container = scrollRef.current;
+
+        if (!container) return;
+
+        let animationFrame;
+
+        const scheduleUpdate = () => {
+            cancelAnimationFrame(animationFrame);
+
+            animationFrame = requestAnimationFrame(updateScrollState);
+        };
+
+        container.addEventListener("scroll", scheduleUpdate, {
+            passive: true
+        });
+
+        if (typeof ResizeObserver !== "undefined") {
+            resizeObserverRef.current = new ResizeObserver(scheduleUpdate);
+
+            resizeObserverRef.current.observe(container);
+
+            Array.from(container.children).forEach(child => {
+                resizeObserverRef.current.observe(child);
+            });
+        } else {
+            window.addEventListener("resize", scheduleUpdate);
         }
-    };
 
-    if (!products || products.length === 0) return null;
+        scheduleUpdate();
+
+        return () => {
+            cancelAnimationFrame(animationFrame);
+
+            container.removeEventListener("scroll", scheduleUpdate);
+
+            resizeObserverRef.current?.disconnect();
+            resizeObserverRef.current = null;
+
+            window.removeEventListener("resize", scheduleUpdate);
+        };
+    }, [validProducts.length, updateScrollState]);
+
+    // Scroll using keyboard arrow keys when the carousel is focused.
+    const handleKeyDown = useCallback((event) => {
+        if (event.key === "ArrowRight") {
+            event.preventDefault();
+            scroll("right");
+        }
+
+        if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            scroll("left");
+        }
+    }, [scroll]);
+
+    // Do not render empty sections.
+    if (validProducts.length === 0) return null;
 
     return (
-        <div className="category-section mb-5" style={{ background: "transparent", padding: "10px 0" }}>
-            <div className="d-flex justify-content-between align-items-center mb-4 px-1">
-                <div className="d-flex align-items-center gap-3">
-                    <div style={{ width: "4px", height: "24px", background: "var(--primary)", borderRadius: "4px" }}></div>
-                    <h3 className="m-0" style={{ 
-                        fontSize: "1.4rem", 
-                        fontWeight: 700, 
-                        color: "var(--text-main)",
-                        fontFamily: "var(--font-heading)"
-                    }}>
-                        {title}
-                    </h3>
+        <section
+            className="ash-category-section"
+            aria-label={`${title} products`}
+        >
+            {/* SECTION HEADER */}
+            <div className="ash-category-header">
+
+                <div className="ash-category-heading">
+
+                    <div className="ash-category-heading-icon">
+                        <IoGridOutline />
+                    </div>
+
+                    <div className="ash-category-heading-content">
+                        <span className="ash-category-eyebrow">
+                            EXPLORE COLLECTION
+                        </span>
+
+                        <h2 className="ash-category-title">
+                            {title}
+                        </h2>
+
+                        <span className="ash-category-count">
+                            {validProducts.length}{" "}
+                            {validProducts.length === 1 ? "product" : "products"}
+                        </span>
+                    </div>
+
                 </div>
-                <div className="d-flex gap-3 align-items-center">
-                    <div className="d-none d-md-flex gap-2">
-                        <button 
-                            className="scroll-nav-btn" 
+
+                <div className="ash-category-actions">
+
+                    {/* DESKTOP CAROUSEL CONTROLS */}
+                    <div className="ash-scroll-controls">
+
+                        <button
+                            type="button"
+                            className="ash-scroll-btn"
                             onClick={() => scroll("left")}
-                            style={{ 
-                                width: "36px", 
-                                height: "36px", 
-                                borderRadius: "50%", 
-                                border: "1px solid var(--border-light)",
-                                background: "white",
-                                color: "var(--text-main)",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                boxShadow: "var(--shadow-sm)",
-                                transition: "all 0.2s"
-                            }}
+                            disabled={!scrollState.canScrollLeft}
+                            aria-label={`Scroll ${title} products left`}
+                            title="Previous products"
                         >
                             <IoArrowBack />
                         </button>
-                        <button 
-                            className="scroll-nav-btn" 
+
+                        <button
+                            type="button"
+                            className="ash-scroll-btn"
                             onClick={() => scroll("right")}
-                            style={{ 
-                                width: "36px", 
-                                height: "36px", 
-                                borderRadius: "50%", 
-                                border: "1px solid var(--border-light)",
-                                background: "white",
-                                color: "var(--text-main)",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                boxShadow: "var(--shadow-sm)",
-                                transition: "all 0.2s"
-                            }}
+                            disabled={!scrollState.canScrollRight}
+                            aria-label={`Scroll ${title} products right`}
+                            title="Next products"
                         >
                             <IoArrowForward />
                         </button>
+
                     </div>
-                    <button 
-                        className="see-all-link" 
-                        onClick={onSeeAll}
-                        style={{ 
-                            background: "none",
-                            border: "none",
-                            color: "var(--primary)",
-                            fontWeight: 700,
-                            fontSize: "0.9rem",
-                            padding: "4px 8px",
-                            cursor: "pointer",
-                            transition: "all 0.2s"
-                        }}
-                    >
-                        See all
-                    </button>
+
+                    {typeof onSeeAll === "function" && (
+                        <button
+                            type="button"
+                            className="ash-see-all-btn"
+                            onClick={onSeeAll}
+                        >
+                            See all
+                            <IoArrowForward />
+                        </button>
+                    )}
+
                 </div>
+
             </div>
 
-            <div 
-                ref={scrollRef}
-                className="product-scroll-container"
-                style={{ 
-                    display: "flex", 
-                    overflowX: "auto", 
-                    gap: "20px", 
-                    padding: "10px 4px 30px",
-                    scrollbarWidth: "none",
-                    msOverflowStyle: "none",
-                    scrollBehavior: "smooth"
-                }}
-            >
-                {products.map((p, i) => (
-                    <div key={p.id} style={{ minWidth: "260px", maxWidth: "260px", flexShrink: 0 }}>
-                        <ProductCard
-                            product={p}
-                            setCartModal={setCartModal}
-                            onAdd={addToCart}
-                            onWishlist={createWishlist}
-                            onCompare={toggleCompare}
-                            onView={setSelected}
-                            isWished={isLike.includes(p.id)}
-                            isCompared={!!compareList?.find(x => x.id === p.id)}
-                            delay={i * 0.05}
-                        />
+            {/* OPTIONAL COLLECTION BANNER */}
+            {showBanner && (
+                <div className="ash-category-banner">
+
+                    <div className="ash-category-banner-content">
+
+                        <div className="ash-category-banner-icon">
+                            <IoSparklesOutline />
+                        </div>
+
+                        <div>
+                            <h3>Find something you'll love</h3>
+                            <p>{bannerText}</p>
+                        </div>
+
                     </div>
-                ))}
+
+                    {typeof onSeeAll === "function" && (
+                        <button
+                            type="button"
+                            onClick={onSeeAll}
+                            className="ash-banner-link"
+                        >
+                            Explore now
+                            <IoArrowForward />
+                        </button>
+                    )}
+
+                    <div className="ash-banner-decoration" aria-hidden="true">
+                        ✦
+                    </div>
+
+                </div>
+            )}
+
+            {/* PRODUCTS CAROUSEL */}
+            <div className="ash-category-carousel-wrapper">
+
+                <div
+                    ref={scrollRef}
+                    className="ash-product-carousel"
+                    role="region"
+                    aria-label={`${title} product carousel`}
+                    tabIndex={0}
+                    onKeyDown={handleKeyDown}
+                >
+                    {validProducts.map((product, index) => (
+                        <div
+                            className="ash-product-carousel-item"
+                            key={product.id}
+                        >
+                            <ProductCard
+                                product={product}
+                                setCartModal={setCartModal}
+                                onAdd={addToCart}
+                                onWishlist={createWishlist}
+                                onCompare={toggleCompare}
+                                onView={setSelected}
+                                isWished={wishlistSet.has(product.id)}
+                                isCompared={compareSet.has(product.id)}
+                                delay={Math.min(index * 0.035, 0.25)}
+                            />
+                        </div>
+                    ))}
+                </div>
+
+                {/* MOBILE SCROLL INDICATOR */}
+                <div className="ash-mobile-scroll-hint" aria-hidden="true">
+                    <span />
+                </div>
+
             </div>
-            
-            <style>{`
-                .product-scroll-container::-webkit-scrollbar {
-                    display: none;
-                }
-                .scroll-nav-btn:hover {
-                    background: var(--primary) !important;
-                    color: white !important;
-                    border-color: var(--primary) !important;
-                    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2) !important;
-                }
-                .see-all-link:hover {
-                    color: var(--primary-dark) !important;
-                    text-decoration: underline !important;
-                }
-            `}</style>
-        </div>
+
+        </section>
     );
 };
 
-export default CategorySection;
+export default memo(CategorySection);
