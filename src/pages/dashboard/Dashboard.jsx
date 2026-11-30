@@ -1055,7 +1055,7 @@ export default function ProductDashboard() {
                                     onClick={() => (category === c.name ? setCategory("") : pickCategory(c.name))}
                                     aria-pressed={category === c.name}
                                 >
-                                    {c.name}<span className="dx-count">{c.count}</span>
+                                    {c.name}
                                 </button>
                             ))}
                         </nav>
