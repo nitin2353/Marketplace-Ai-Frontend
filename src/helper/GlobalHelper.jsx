@@ -313,7 +313,6 @@ export const STATUS_META = {
 export const TIMELINE_STEPS = [
     "confirmed",
     "processing",
-    "manifested",
     "picked_up",
     "in_transit",
     "at_destination_hub",
@@ -323,16 +322,12 @@ export const TIMELINE_STEPS = [
 
 export const TIMELINE_STATUS_META = {
     confirmed: {
-        label: "Confirmed",
+        label: "Order Confirmed",
         icon: "fa-check-circle",
     },
     processing: {
         label: "Processing",
         icon: "fa-box",
-    },
-    manifested: {
-        label: "Manifested",
-        icon: "fa-file-alt",
     },
     picked_up: {
         label: "Picked Up",
@@ -355,7 +350,6 @@ export const TIMELINE_STATUS_META = {
         icon: "fa-check-double",
     },
 };
-
 
 
 export const PAYMENT_METHOD_LABELS = {
@@ -429,7 +423,7 @@ export const fetchOrderStatusByTracking = async (order) => {
             return;
         }
 
-        const {data} = await shiprocketApi.trackDelivery(waybill,ref_ids);
+        const { data } = await shiprocketApi.trackDelivery(waybill, ref_ids);
 
         return data;
     } catch (error) {

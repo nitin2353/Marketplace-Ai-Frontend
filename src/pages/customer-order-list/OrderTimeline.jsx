@@ -13,12 +13,11 @@ const TRACKING_REFRESH_INTERVAL = 2 * 60 * 1000;
 
 const JOURNEY_STAGES = [
     { key: "confirmed", label: "Order Confirmed" },
-    { key: "processing", label: "Processing / Ready For Pickup" },
-    { key: "manifested", label: "Manifested" },
+    { key: "processing", label: "Processing / Ready for Pickup" },
     { key: "picked_up", label: "Picked Up" },
     { key: "in_transit", label: "In Transit" },
     { key: "at_destination_hub", label: "At Destination Hub" },
-    { key: "out_for_delivery", label: "Out For Delivery" },
+    { key: "out_for_delivery", label: "Out for Delivery" },
     { key: "delivered", label: "Delivered" }
 ];
 
@@ -28,32 +27,42 @@ const STAGE_INDEX = Object.fromEntries(
 
 const STATUS_ALIASES = {
     placed: "confirmed",
-    shipped: "in_transit",
-    ready_for_pickup: "processing",
-    ready_for_pickup_order: "processing",
-    manifested: "manifested",
+    confirmed: "confirmed",
+
+    processing: "processing",
+    readyforpickup: "processing",
+    readyforpickuporder: "processing",
+    manifested: "processing",
+
     pickedup: "picked_up",
     pickup: "picked_up",
+    picked_up: "picked_up",
+
+    shipped: "in_transit",
+    in_transit: "in_transit",
+
+    at_destination_hub: "at_destination_hub",
+
+    out_for_delivery: "out_for_delivery",
     delivered: "delivered"
 };
 
 const CANCELLED_STATUSES = new Set([
     "cancelled",
-    "payment_failed"
+    "paymentfailed"
 ]);
-
 const normalize = (value = "") =>
     String(value)
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
 
+
 const normalizeSellerStatus = (status) => {
     const value = normalize(status);
 
     return STATUS_ALIASES[value] || value;
 };
-
 const formatTrackingDate = (date) => {
     if (!date) return "";
 
@@ -148,7 +157,7 @@ const normalizeCourierStatus = (shipment) => {
 };
 
 // Map individual tracking scans to journey stages
-const getScanStage = (scan) => {
+const getScanStage = (scan, destinationCity = "") => {
     const detail = scan?.ScanDetail || {};
 
     const value = normalize(
@@ -157,7 +166,10 @@ const getScanStage = (scan) => {
 
     if (!value) return null;
 
-    // More specific matches first
+    const location = normalize(detail.ScannedLocation || "");
+    const destination = normalize(destinationCity);
+
+    // Ignore return and exception scans
     if (
         value.includes("undelivered") ||
         value.includes("returntoorigin") ||
@@ -167,10 +179,12 @@ const getScanStage = (scan) => {
         return null;
     }
 
+    // Delivered
     if (value.includes("delivered")) {
         return "delivered";
     }
 
+    // Out for delivery
     if (
         value.includes("outfordelivery") ||
         value.includes("outfordel")
@@ -178,14 +192,23 @@ const getScanStage = (scan) => {
         return "out_for_delivery";
     }
 
+    // Destination hub detection
+    const isDestinationLocation =
+        destination.length >= 3 &&
+        location.includes(destination);
+
+    const isFacilityReceived =
+        value.includes("shipmentreceivedatfacility") ||
+        value.includes("bagreceivedatfacility");
+
     if (
-        value.includes("destinationhub") ||
-        value.includes("reacheddestination") ||
-        value.includes("arrivedatdestination")
+        isDestinationLocation &&
+        isFacilityReceived
     ) {
         return "at_destination_hub";
     }
 
+    // Pickup
     if (
         value.includes("pickedup") ||
         value.includes("pickupdone") ||
@@ -194,20 +217,26 @@ const getScanStage = (scan) => {
         return "picked_up";
     }
 
+    // Manifested is included in Processing
     if (
         value.includes("manifest") ||
         value.includes("datareceived")
     ) {
-        return "manifested";
+        return "processing";
     }
 
+    // General transit
     if (
         value.includes("intransit") ||
         value.includes("dispatched") ||
         value.includes("arrivedathub") ||
         value.includes("departedfromhub") ||
         value.includes("shipmentarrived") ||
-        value.includes("forwarded")
+        value.includes("forwarded") ||
+        value.includes("triparrived") ||
+        value.includes("addedtobag") ||
+        value.includes("bagaddedtotrip") ||
+        value.includes("vehicledeparted")
     ) {
         return "in_transit";
     }
@@ -240,6 +269,7 @@ const getSortedScans = (scans = []) => {
 function ParcelJourney({
     parcel,
     orderStatus,
+    destinationCity,
     expandedStages,
     onToggleStage
 }) {
@@ -254,7 +284,7 @@ function ParcelJourney({
         );
 
         scans.forEach(scan => {
-            const stage = getScanStage(scan);
+            const stage = getScanStage(scan, destinationCity);
 
             if (stage && groups[stage]) {
                 groups[stage].push(scan);
@@ -262,11 +292,11 @@ function ParcelJourney({
         });
 
         return groups;
-    }, [scans]);
+    }, [scans, destinationCity]);
 
     // Find the furthest confirmed tracking stage
     const scanStages = scans
-        .map(getScanStage)
+        .map(scan => getScanStage(scan, destinationCity))
         .filter(Boolean);
 
     const latestScanStage = scanStages.reduce(
@@ -283,13 +313,24 @@ function ParcelJourney({
 
     const sellerStatus = normalizeSellerStatus(orderStatus);
 
-    const effectiveStatus =
-        courierStatus ||
-        latestScanStage ||
-        sellerStatus;
+    // Always use the furthest confirmed stage
+    const statusCandidates = [
+        sellerStatus,
+        courierStatus,
+        latestScanStage
+    ].filter(status =>
+        status && STAGE_INDEX[status] !== undefined
+    );
 
-    const currentIndex =
-        STAGE_INDEX[effectiveStatus] ?? -1;
+    const effectiveStatus = statusCandidates.reduce(
+        (latest, status) =>
+            STAGE_INDEX[status] > STAGE_INDEX[latest]
+                ? status
+                : latest,
+        statusCandidates[0] || "confirmed"
+    );
+
+    const currentIndex = STAGE_INDEX[effectiveStatus] ?? -1;
 
     const exceptionalStatus = normalize(
         parcel.courierStatus
@@ -471,7 +512,7 @@ function ParcelJourney({
                 </div>
             )}
 
-            {parcel.expectedDelivery && (
+            {(parcel.expectedDelivery) && (
                 <div className="rounded-3 p-3 mb-3 bg-light">
                     <small className="text-muted d-block">
                         Expected Delivery
@@ -584,7 +625,9 @@ function OrderTimeline({ currentStatus, order }) {
                 }
             });
 
+
             const formattedParcels = orderAwbs.map(awb => {
+
                 const shipment = shipmentMap.get(awb);
 
                 const item = orderItems.find(
@@ -604,6 +647,12 @@ function OrderTimeline({ currentStatus, order }) {
                         "Shipment Parcel",
 
                     refnum: shipment?.ReferenceNo || "",
+
+                    destinationCity:
+                        shipment?.Destination ||
+                        shipment?.Consignee?.City ||
+                        order?.shipping_address?.city ||
+                        "",
 
                     status:
                         normalizeCourierStatus(shipment) ||
@@ -934,6 +983,7 @@ function OrderTimeline({ currentStatus, order }) {
                                 <ParcelJourney
                                     parcel={parcel}
                                     orderStatus={sellerStatus}
+                                    destinationCity={parcel.destinationCity}
                                     expandedStages={expandedStages}
                                     onToggleStage={toggleStage}
                                 />

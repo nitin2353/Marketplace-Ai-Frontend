@@ -96,7 +96,7 @@ export default function SellerDashboardHome() {
       sold: actualSoldMap[p.id] || 0
     }));
   }, [products, orders]);
-
+  console.log('processedProducts', processedProducts)
   const totalRevenue = useMemo(() => {
     return orders.reduce((sum, order) => {
       if (order.order_status === "cancelled" || order.order_status === "payment_failed") return sum;
@@ -737,7 +737,7 @@ export default function SellerDashboardHome() {
                         {"★".repeat(Math.round(avgRating))}{"☆".repeat(5 - Math.round(avgRating))}
                       </div>
                       <div style={{ fontSize: ".72rem", color: "var(--muted)", fontWeight: 700 }}>
-                        {processedProducts.reduce((s, p) => s + (p.reviews || 0), 0).toLocaleString()} total reviews
+                        {processedProducts.reduce((s, p) => s + (p.review_count || 0), 0).toLocaleString()} total reviews
                       </div>
                     </div>
                     {ratingDist.map(({ star, count, pct }) => (
