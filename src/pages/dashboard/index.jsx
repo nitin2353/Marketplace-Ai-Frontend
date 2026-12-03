@@ -1,5 +1,6 @@
 import React from 'react'
 import Dashboard from './Dashboard.jsx'
+import SEO from '../../components/SEO.jsx'
 
 const index = () => {
   return (
