@@ -1246,6 +1246,7 @@ export default function ProductDashboard() {
                         <div className="category-sections-wrapper">
                             {categorySections.map((section, i) => (
                                 <CategorySection
+                                    index={i}
                                     key={section.section_key || section.id || i}
                                     title={section.title}
                                     products={section.products || []}
@@ -1257,7 +1258,7 @@ export default function ProductDashboard() {
                                     setSelected={handleView}
                                     isLike={isLike || []}
                                     compareList={compareList}
-                                    showBanner={i === 0}
+                                    showBanner={i === 2}
                                     bannerText={`Explore our ${section.title} collection and find your favourites.`}
                                 />
                             ))}

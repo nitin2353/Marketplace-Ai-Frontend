@@ -22,6 +22,7 @@ const SCROLL_FACTOR = 0.85;
 const SCROLL_THRESHOLD = 2;
 
 const CategorySection = ({
+    index = 0,
     title = "Featured Collection",
     products = [],
     onSeeAll,
@@ -54,7 +55,7 @@ const CategorySection = ({
                 product.id !== null
         );
     }, [products]);
-
+ 
     // Fast wishlist lookup.
     const wishlistSet = useMemo(() => {
         return new Set(Array.isArray(isLike) ? isLike : []);
@@ -170,6 +171,40 @@ const CategorySection = ({
             className="ash-category-section"
             aria-label={`${title} products`}
         >
+            { showBanner  && (
+                <div className="ash-category-banner">
+
+                    <div className="ash-category-banner-content">
+
+                        <div className="ash-category-banner-icon">
+                            <IoSparklesOutline />
+                        </div>
+
+                        <div>
+                            <h3>Find something you'll love</h3>
+                            <p>{bannerText}</p>
+                        </div>
+
+                    </div>
+
+                    {typeof onSeeAll === "function" && (
+                        <button
+                            type="button"
+                            onClick={onSeeAll}
+                            className="ash-banner-link"
+                        >
+                            Explore now
+                            <IoArrowForward />
+                        </button>
+                    )}
+
+                    <div className="ash-banner-decoration" aria-hidden="true">
+                        ✦
+                    </div>
+
+                </div>
+            )}
+
             {/* SECTION HEADER */}
             <div className="ash-category-header">
 
@@ -238,43 +273,10 @@ const CategorySection = ({
 
                 </div>
 
-            </div>
-
+            </div>  
+                    
             {/* OPTIONAL COLLECTION BANNER */}
-            {showBanner && (
-                <div className="ash-category-banner">
-
-                    <div className="ash-category-banner-content">
-
-                        <div className="ash-category-banner-icon">
-                            <IoSparklesOutline />
-                        </div>
-
-                        <div>
-                            <h3>Find something you'll love</h3>
-                            <p>{bannerText}</p>
-                        </div>
-
-                    </div>
-
-                    {typeof onSeeAll === "function" && (
-                        <button
-                            type="button"
-                            onClick={onSeeAll}
-                            className="ash-banner-link"
-                        >
-                            Explore now
-                            <IoArrowForward />
-                        </button>
-                    )}
-
-                    <div className="ash-banner-decoration" aria-hidden="true">
-                        ✦
-                    </div>
-
-                </div>
-            )}
-
+            
             {/* PRODUCTS CAROUSEL */}
             <div className="ash-category-carousel-wrapper">
 

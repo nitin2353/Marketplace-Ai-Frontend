@@ -7,7 +7,7 @@ const SEO = ({
     title,
     description,
     path = "/",
-    image = "/og-image.png",
+    image = `${SITE_URL}/logo-image.png`,
     keywords = [],
     type = "website"
 }) => {
